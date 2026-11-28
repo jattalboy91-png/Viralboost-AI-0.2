@@ -67,6 +67,11 @@ object AndroidReelVideoRenderer {
         var inputSurface: android.view.Surface? = null
 
         try {
+            if (sceneBitmaps.isEmpty()) {
+                return@withContext Result.failure(
+                    IllegalStateException("No AI scene images or uploaded photo available to encode video.")
+                )
+            }
             val safeScenes = if (scenes.isNotEmpty()) scenes.take(4) else listOf(
                 StudioSceneItem("0-3s", "ViralBoost AI 9:16 Studio", "", "zoom-in"),
                 StudioSceneItem("3-6s", "Trending Reels & Shorts", "", "pan-right"),

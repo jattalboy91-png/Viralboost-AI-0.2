@@ -2872,8 +2872,12 @@
               </div>` : ''}
 
             ${s.errorMsg ? `
-              <div class="rounded-2xl bg-cyan-950/60 border border-cyan-500/40 p-2.5 text-[11px] text-cyan-200 break-words overflow-hidden">
-                <span class="font-extrabold">🎬 Studio Status:</span> ${escapeHtml(s.errorMsg)}
+              <div class="rounded-2xl ${s.engineUsed === 'AI_VISUAL_ERROR' ? 'bg-red-950/75 border-red-500/60 text-red-100' : 'bg-amber-950/70 border-amber-500/50 text-amber-100'} border p-3 text-[11px] break-words overflow-hidden space-y-2">
+                <div><span class="font-extrabold">${s.engineUsed === 'AI_VISUAL_ERROR' ? '⚠️ AI Visuals Error:' : '🎬 Studio Notice:'}</span> ${escapeHtml(s.errorMsg)}</div>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" onclick="executeOneClickAiGenerate()" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-[10.5px]">🔄 Retry AI Video</button>
+                  <button type="button" onclick="openAiStatusModal()" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-cyan-400/60 text-cyan-300 font-extrabold text-[10.5px]">🔑 Blaze Billing / API Key</button>
+                </div>
               </div>` : ''}
           </div>
 
@@ -2882,7 +2886,7 @@
             <div class="w-full max-w-full min-w-0 rounded-3xl bg-[#110F26]/95 border border-cyan-500/30 p-3.5 space-y-2.5 overflow-hidden">
               <div class="flex items-center justify-between gap-2">
                 <div class="text-xs font-display font-extrabold text-cyan-300">🎞️ 4-Scene AI Storyboard (${scenes.length} Scenes • 12s Reel)</div>
-                <span class="text-[10px] font-bold text-emerald-300">${s.engineUsed === 'VEO_VIDEO' ? 'Veo Native MP4' : 'Ken Burns + Crossfade'}</span>
+                <span class="text-[10px] font-bold ${s.engineUsed === 'AI_VISUAL_ERROR' ? 'text-red-300' : 'text-emerald-300'}">${s.engineUsed === 'VEO_VIDEO' ? 'Veo Native MP4' : s.engineUsed === 'AI_VISUAL_ERROR' ? 'No AI Visuals Yet' : 'Ken Burns + Crossfade'}</span>
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full min-w-0">
                 ${scenes.map((sc, i) => {
@@ -2890,7 +2894,7 @@
                   return `
                     <div class="rounded-2xl bg-slate-950/90 border border-slate-800 overflow-hidden flex flex-col">
                       <div class="relative aspect-[9/16] max-h-28 w-full bg-slate-900 overflow-hidden">
-                        ${thumb ? `<img src="${thumb}" alt="Scene ${i + 1}" class="w-full h-full object-cover" />` : `<div class="w-full h-full flex items-center justify-center text-lg">${cat.emoji}</div>`}
+                        ${thumb ? `<img src="${thumb}" alt="Scene ${i + 1}" class="w-full h-full object-cover" />` : `<div class="w-full h-full flex flex-col items-center justify-center gap-1 text-center p-1"><span class="text-lg">${cat.emoji}</span><span class="text-[8.5px] font-bold text-slate-400">No AI Frame</span></div>`}
                         <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[9px] font-extrabold text-cyan-300">S${i + 1} • ${escapeHtml(sc.timeRange || `${i*3}-${(i+1)*3}s`)}</span>
                       </div>
                       <div class="p-2 space-y-0.5">
@@ -2906,18 +2910,28 @@
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start w-full min-w-0">
             <!-- Centered Rounded 9:16 Vertical Preview Card -->
             <div class="lg:col-span-5 flex flex-col items-center space-y-3 w-full min-w-0">
-              <div class="rounded-[28px] overflow-hidden border-2 border-cyan-400/60 bg-black relative w-full max-w-[270px] sm:max-w-[290px] aspect-[9/16] shadow-[0_0_40px_rgba(0,229,255,0.18)]">
+              <div class="rounded-[28px] overflow-hidden border-2 ${s.engineUsed === 'AI_VISUAL_ERROR' ? 'border-red-500/70' : 'border-cyan-400/60'} bg-black relative w-full max-w-[270px] sm:max-w-[290px] aspect-[9/16] shadow-[0_0_40px_rgba(0,229,255,0.18)]">
                 ${studioMediaCache.veoVideoUrl ? `
                   <video id="veo-native-player" src="${studioMediaCache.veoVideoUrl}" autoplay loop playsinline controls class="w-full h-full object-cover"></video>
                 ` : (exportedReelUrl && studioMediaCache.showRenderedInTopPlayer) ? `
                   <video id="rendered-top-player" src="${exportedReelUrl}" autoplay loop playsinline controls class="w-full h-full object-cover"></video>
+                ` : (s.engineUsed === 'AI_VISUAL_ERROR' && studioMediaCache.sceneDataUrls.length === 0 && !studioMediaCache.uploadedPhotoDataUrl) ? `
+                  <div class="w-full h-full flex flex-col items-center justify-center p-5 text-center space-y-3 bg-gradient-to-b from-[#1a0b1e] to-[#070812]">
+                    <div class="w-12 h-12 rounded-2xl bg-red-500/20 border border-red-400/60 flex items-center justify-center text-2xl">⚠️</div>
+                    <div class="text-xs font-display font-extrabold text-red-200">Live AI Visuals Blocked</div>
+                    <div class="text-[10.5px] text-slate-300 leading-relaxed line-clamp-6">${escapeHtml(s.errorMsg || 'Firebase Blaze plan or Gemini API key required for Nano Banana / Veo visuals.')}</div>
+                    <div class="flex flex-col gap-2 w-full pt-1">
+                      <button type="button" onclick="executeOneClickAiGenerate()" class="w-full py-2 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-[11px]">🔄 Retry AI Video</button>
+                      <button type="button" onclick="openAiStatusModal()" class="w-full py-2 rounded-xl bg-slate-900 border border-cyan-400/60 text-cyan-300 font-extrabold text-[11px]">🔑 Connect Blaze / API Key</button>
+                    </div>
+                  </div>
                 ` : `
                   <canvas id="reel-studio-canvas" width="360" height="640" class="w-full h-full block"></canvas>
                 `}
 
                 <!-- Top Floating Live Stage Pill -->
                 <div class="absolute top-3 left-3 right-3 flex items-center justify-between gap-1 pointer-events-none">
-                  <span class="px-2 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-[9.5px] font-extrabold text-cyan-300">${studioMediaCache.veoVideoUrl ? '● VEO 9:16 MP4' : (exportedReelUrl && studioMediaCache.showRenderedInTopPlayer) ? `● AI VIDEO .${escapeHtml(exportedReelExt.toUpperCase())}` : '● 9:16 HD • 30FPS'}</span>
+                  <span class="px-2 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-[9.5px] font-extrabold ${s.engineUsed === 'AI_VISUAL_ERROR' ? 'text-red-300' : 'text-cyan-300'}">${studioMediaCache.veoVideoUrl ? '● VEO 9:16 MP4' : (exportedReelUrl && studioMediaCache.showRenderedInTopPlayer) ? `● AI VIDEO .${escapeHtml(exportedReelExt.toUpperCase())}` : s.engineUsed === 'AI_VISUAL_ERROR' ? '● AI VISUALS ERROR' : '● 9:16 HD • 30FPS'}</span>
                   <span class="px-2 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-[9.5px] font-bold text-amber-300">${activeBeat.bpm} BPM</span>
                 </div>
 
@@ -2926,7 +2940,7 @@
                     ${escapeHtml(exportStatusText || `🎬 Rendering AI Video (${exportProgressPct}%)...`)}
                   </div>` : ''}
 
-                ${!studioMediaCache.veoVideoUrl && !(exportedReelUrl && studioMediaCache.showRenderedInTopPlayer) ? `
+                ${!studioMediaCache.veoVideoUrl && !(exportedReelUrl && studioMediaCache.showRenderedInTopPlayer) && !(s.engineUsed === 'AI_VISUAL_ERROR' && studioMediaCache.sceneDataUrls.length === 0 && !studioMediaCache.uploadedPhotoDataUrl) ? `
                   <!-- Bottom Frosted Visualizer & Playback Controls -->
                   <div class="absolute bottom-3 left-3 right-3 bg-black/75 backdrop-blur-md px-2.5 py-2 rounded-2xl border border-white/15">
                     <div class="flex items-center justify-between gap-1.5">
@@ -2954,8 +2968,8 @@
                 </div>` : ''}
 
               <!-- Prominent Render & Download 9:16 HD Video (30FPS) Button -->
-              <button id="export-reel-btn" onclick="exportOneClickReelVideo()" ${isExportingVideo ? 'disabled' : ''} class="w-full max-w-[270px] sm:max-w-[290px] py-3 px-3 sm:px-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-105 text-slate-950 font-display font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition disabled:opacity-75 break-words">
-                ${isExportingVideo ? escapeHtml(exportStatusText || `🎬 Rendering 1080×1920 @ 30 FPS (${exportProgressPct}%)...`) : `⬇️ Render & Download 9:16 HD Video (30FPS)`}
+              <button id="export-reel-btn" onclick="exportOneClickReelVideo()" ${(isExportingVideo || (!studioMediaCache.veoVideoUrl && studioMediaCache.sceneDataUrls.length === 0 && !studioMediaCache.uploadedPhotoDataUrl)) ? 'disabled' : ''} class="w-full max-w-[270px] sm:max-w-[290px] py-3 px-3 sm:px-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-105 text-slate-950 font-display font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition disabled:opacity-50 break-words">
+                ${isExportingVideo ? escapeHtml(exportStatusText || `🎬 Rendering 1080×1920 @ 30 FPS (${exportProgressPct}%)...`) : (!studioMediaCache.veoVideoUrl && studioMediaCache.sceneDataUrls.length === 0 && !studioMediaCache.uploadedPhotoDataUrl) ? '⚠️ Generate Live AI Visuals First' : `⬇️ Render & Download 9:16 HD Video (30FPS)`}
               </button>
 
               ${exportedReelUrl ? `
@@ -3993,15 +4007,8 @@
         coverImg = new Image();
         coverImg.src = fallbackSrc;
       }
-      if (Array.isArray(state.aiStudioState.scenes) && state.aiStudioState.scenes.length > 0 && studioMediaCache.sceneDataUrls.length === 0) {
-        const activeCat = getActiveStudioCategory();
-        if (state.aiStudioState.hasUserPhoto && fallbackSrc) {
-          studioMediaCache.sceneDataUrls = [0, 1, 2, 3].map(() => fallbackSrc);
-        } else {
-          studioMediaCache.sceneDataUrls = state.aiStudioState.scenes.slice(0, 4).map((sc, idx) =>
-            generatePhotorealisticSceneBackdropDataUrl(sc, idx, activeCat)
-          );
-        }
+      if (state.aiStudioState.hasUserPhoto && fallbackSrc && studioMediaCache.sceneDataUrls.length === 0) {
+        studioMediaCache.sceneDataUrls = [0, 1, 2, 3].map(() => fallbackSrc);
       }
       refreshStudioSceneImagesCache();
       let lastPerf = performance.now();
@@ -4265,18 +4272,21 @@
             <div class="text-[11px] text-slate-300">Android APK: <span class="font-mono text-cyan-300">${CONSTANTS.ANDROID_PACKAGE_ID}</span></div>
             <div class="text-[11px] text-slate-300">App Check: <span class="font-semibold text-emerald-300">${fb.appCheckReady ? 'reCAPTCHA Enterprise Active' : 'Pending / Local Mode'}</span></div>
             <div class="text-[11px] text-slate-300">Google Sync: <span class="font-semibold text-cyan-300">${cloudUser ? escapeHtml(cloudUser.email || cloudUser.uid) : 'Not signed in'}</span></div>
-            ${fb.lastAiError ? `<div class="text-[10.5px] text-amber-300 pt-1">Last AI Diagnostic: ${escapeHtml(fb.lastAiError)}</div>` : ''}
+            <div class="text-[10.5px] text-cyan-200 pt-1 leading-relaxed">
+              💡 <b>Live AI Video/Images Note:</b> Text scripts &amp; voiceover run free on Firebase Spark, while <b>Nano Banana 2.1 AI images</b> require Firebase <b>Blaze billing</b> on <span class="font-mono">gen-lang-client-0822394015</span> — OR paste a billed Gemini API key below to unlock both <b>Veo .MP4</b> and <b>Nano Banana 2.1</b> directly on GitHub Pages.
+            </div>
+            ${fb.lastAiError ? `<div class="text-[10.5px] text-amber-300 pt-1 break-words">Last AI Diagnostic: ${escapeHtml(fb.lastAiError)}</div>` : ''}
           </div>
           <div class="flex gap-2">
             ${cloudUser
               ? `<button onclick="triggerGoogleCloudSignOut();closeModal()" class="flex-1 py-2 rounded-xl bg-slate-800 text-red-300 font-bold text-xs">Sign Out Google</button>`
               : `<button onclick="triggerGoogleCloudSignIn();closeModal()" class="flex-1 py-2 rounded-xl bg-white text-slate-950 font-extrabold text-xs">Continue with Google Sync</button>`}
           </div>
-          <details class="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5 text-xs">
-            <summary class="cursor-pointer font-bold text-slate-300">Optional Offline/Proxy Fallback Settings</summary>
+          <details class="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5 text-xs" ${fb.lastAiError ? 'open' : ''}>
+            <summary class="cursor-pointer font-bold text-slate-300">Direct Gemini API Key / Proxy Fallback (Unlocks Veo + Images)</summary>
             <div class="space-y-2 mt-2">
               <input id="gemini-proxy-input" type="url" value="${escapeHtml(currentProxy)}" placeholder="Optional Proxy URL (e.g. /api/gemini)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white font-mono" />
-              <input id="gemini-key-input" type="password" value="${escapeHtml(current)}" placeholder="Optional local file:// fallback key (AIzaSy...)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white font-mono" />
+              <input id="gemini-key-input" type="password" value="${escapeHtml(current)}" placeholder="Optional Gemini API key for Veo & Nano Banana (AIzaSy...)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white font-mono" />
               <div class="flex gap-2">
                 <button onclick="saveGeminiKey()" class="flex-1 py-2 rounded-xl bg-violet-600 text-white font-extrabold text-xs">Save Fallback</button>
                 ${(current || currentProxy) ? `<button onclick="clearGeminiKey()" class="px-3 py-2 rounded-xl bg-red-900/60 text-red-200 font-bold text-xs">Clear</button>` : ''}
@@ -4384,7 +4394,7 @@
 
         let r = null;
         let raw = null;
-        const keyModels = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+        const keyModels = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
         for (const mName of keyModels) {
           try {
             r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mName}:generateContent?key=${encodeURIComponent(userKey)}`, {
@@ -4435,6 +4445,7 @@
     }
 
     async function callImagenBackend({ prompt, imageBase64 = '', imageMimeType = 'image/jpeg', aspectRatio = '9:16' }) {
+      let lastImgErr = '';
       if (window.ViralBoostFirebaseReady) {
         try { await Promise.race([window.ViralBoostFirebaseReady, new Promise(r => setTimeout(r, 3500))]); } catch (_) {}
       }
@@ -4442,11 +4453,18 @@
         try {
           const fbRes = await Promise.race([
             window.ViralBoostFirebase.generateImage({ prompt, imageBase64, imageMimeType, aspectRatio }),
-            new Promise(r => setTimeout(() => r({ ok: false, reason: 'timeout' }), 42000))
+            new Promise(r => setTimeout(() => r({ ok: false, error: 'Firebase AI image generation timeout (45s)' }), 45000))
           ]);
           if (fbRes && fbRes.ok && fbRes.dataUrl) return fbRes;
-        } catch (_) {}
+          if (fbRes && fbRes.error) lastImgErr = fbRes.error;
+        } catch (fbErr) {
+          lastImgErr = String(fbErr?.message || fbErr || window.ViralBoostFirebase?.lastAiError || '');
+        }
       }
+      if (!lastImgErr && window.ViralBoostFirebase?.lastAiError) {
+        lastImgErr = window.ViralBoostFirebase.lastAiError;
+      }
+
       // Secondary HTTP proxy (/api/gemini?action=image) if available
       const proxyEndpoint = resolveGeminiProxyEndpoint();
       if (proxyEndpoint) {
@@ -4456,12 +4474,14 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'image', prompt, imageBase64, imageMimeType, aspectRatio })
           });
-          if (resp.ok) {
-            const j = await resp.json();
-            if (j && j.ok && j.dataUrl) return j;
-          }
-        } catch (_) {}
+          const j = await resp.json().catch(() => ({}));
+          if (resp.ok && j && j.ok && j.dataUrl) return j;
+          if (j?.error) lastImgErr = String(j.error);
+        } catch (pErr) {
+          if (!lastImgErr) lastImgErr = String(pErr?.message || pErr || '');
+        }
       }
+
       // Optional local key fallback for Nano Banana image generation / photo editing
       const userKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
       if (userKey) {
@@ -4469,25 +4489,38 @@
         if (imageBase64) parts.push({ inlineData: { mimeType: imageMimeType || 'image/jpeg', data: imageBase64 } });
         parts.push({ text: prompt });
         for (const mName of ['gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image', 'gemini-3-pro-image']) {
-          try {
-            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mName}:generateContent?key=${encodeURIComponent(userKey)}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ role: 'user', parts }],
-                generationConfig: { responseModalities: ['IMAGE', 'TEXT'] }
-              })
-            });
-            const d = await r.json();
-            const inline = (d?.candidates?.[0]?.content?.parts || []).find(p => p?.inlineData?.data);
-            if (r.ok && inline?.inlineData?.data) {
-              const mime = inline.inlineData.mimeType || 'image/png';
-              return { ok: true, model: mName, mimeType: mime, dataUrl: `data:${mime};base64,${inline.inlineData.data}` };
+          for (const useImgConfig of [true, false]) {
+            try {
+              const genCfg = useImgConfig
+                ? { responseModalities: ['IMAGE', 'TEXT'], imageConfig: { aspectRatio: String(aspectRatio || '9:16') } }
+                : { responseModalities: ['IMAGE', 'TEXT'] };
+              const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mName}:generateContent?key=${encodeURIComponent(userKey)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{ role: 'user', parts }],
+                  generationConfig: genCfg
+                })
+              });
+              const d = await r.json();
+              const inline = (d?.candidates?.[0]?.content?.parts || []).find(p => p?.inlineData?.data);
+              if (r.ok && inline?.inlineData?.data) {
+                const mime = inline.inlineData.mimeType || 'image/png';
+                return { ok: true, model: mName, mimeType: mime, dataUrl: `data:${mime};base64,${inline.inlineData.data}` };
+              }
+              if (d?.error?.message) lastImgErr = d.error.message;
+              if (r.status !== 400 || !useImgConfig) break;
+            } catch (kErr) {
+              lastImgErr = String(kErr?.message || kErr || lastImgErr);
+              break;
             }
-          } catch (_) {}
+          }
         }
       }
-      return { ok: false };
+      return {
+        ok: false,
+        error: lastImgErr || 'Live AI image generation unavailable. Enable Firebase Blaze billing or add a Gemini API key in Settings.'
+      };
     }
 
     function buildResilientStudioScenesFallback({ mode = 'prompt', topic = '', scriptText = '', category = {}, beatName = '' }) {
@@ -4634,20 +4667,11 @@
     }
 
     async function callVeoBackend({ prompt, imageBase64 = '', imageMimeType = 'image/jpeg', aspectRatio = '9:16' }) {
+      let lastVeoErr = '';
       if (window.ViralBoostFirebaseReady) {
         try { await Promise.race([window.ViralBoostFirebaseReady, new Promise(r => setTimeout(r, 3000))]); } catch (_) {}
       }
-      // 1) Try Firebase AI Video Factory if supported by loaded SDK
-      if (window.ViralBoostFirebase && typeof window.ViralBoostFirebase.generateVeoVideo === 'function') {
-        try {
-          const fbVeo = await Promise.race([
-            window.ViralBoostFirebase.generateVeoVideo({ prompt, imageBase64, imageMimeType, aspectRatio }),
-            new Promise(r => setTimeout(() => r({ ok: false, reason: 'timeout' }), 15000))
-          ]);
-          if (fbVeo && fbVeo.ok && fbVeo.videoUrl) return fbVeo;
-        } catch (_) {}
-      }
-      // 2) Try Serverless /api/gemini Veo endpoint when deployed on Node/Vercel with server key
+      // 1) Try Serverless /api/gemini Veo endpoint when deployed on Node/Vercel with server key
       const proxyEndpoint = resolveGeminiProxyEndpoint();
       if (proxyEndpoint) {
         try {
@@ -4656,20 +4680,84 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'veo', prompt, imageBase64, imageMimeType, aspectRatio })
           });
-          if (resp.ok) {
-            const j = await resp.json();
-            if (j && j.ok && j.videoBase64) {
-              const bin = atob(j.videoBase64);
-              const bytes = new Uint8Array(bin.length);
-              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-              const mime = j.mimeType || 'video/mp4';
-              const blob = new Blob([bytes], { type: mime });
-              return { ok: true, model: j.model || 'veo', mimeType: mime, videoUrl: URL.createObjectURL(blob) };
-            }
+          const j = await resp.json().catch(() => ({}));
+          if (resp.ok && j && j.ok && j.videoBase64) {
+            const bin = atob(j.videoBase64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const mime = j.mimeType || 'video/mp4';
+            const blob = new Blob([bytes], { type: mime });
+            return { ok: true, model: j.model || 'veo', mimeType: mime, videoUrl: URL.createObjectURL(blob) };
           }
-        } catch (_) {}
+          if (j?.error) lastVeoErr = String(j.error);
+        } catch (pErr) {
+          lastVeoErr = String(pErr?.message || pErr || '');
+        }
       }
-      return { ok: false };
+      // 2) Direct Gemini API Key Veo fallback (e.g. when running statically on GitHub Pages with a user key)
+      const userKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+      if (userKey) {
+        const veoModels = ['veo-3.0-generate-preview', 'veo-2.0-generate-001'];
+        for (const veoModel of veoModels) {
+          try {
+            const instanceObj = { prompt: prompt || 'Cinematic 9:16 vertical short reel' };
+            if (imageBase64) {
+              instanceObj.image = { bytesBase64Encoded: imageBase64, mimeType: imageMimeType || 'image/jpeg' };
+            }
+            const startResp = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${veoModel}:predictLongRunning?key=${encodeURIComponent(userKey)}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  instances: [instanceObj],
+                  parameters: { aspectRatio: String(aspectRatio || '9:16') }
+                })
+              }
+            );
+            const startJson = await startResp.json();
+            if (!startResp.ok || !startJson?.name) {
+              lastVeoErr = startJson?.error?.message || `Veo HTTP ${startResp.status}`;
+              continue;
+            }
+            const opName = startJson.name;
+            for (let poll = 0; poll < 16; poll++) {
+              await new Promise((r) => setTimeout(r, 3500));
+              const pollResp = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/${opName}?key=${encodeURIComponent(userKey)}`
+              );
+              const pollJson = await pollResp.json();
+              if (pollJson?.done) {
+                const sample =
+                  pollJson?.response?.generateVideoResponse?.generatedSamples?.[0]?.video ||
+                  pollJson?.response?.videos?.[0] ||
+                  pollJson?.response?.generatedVideos?.[0]?.video ||
+                  null;
+                if (sample?.bytesBase64Encoded) {
+                  const bin = atob(sample.bytesBase64Encoded);
+                  const bytes = new Uint8Array(bin.length);
+                  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                  const mime = sample.mimeType || 'video/mp4';
+                  return { ok: true, model: veoModel, mimeType: mime, videoUrl: URL.createObjectURL(new Blob([bytes], { type: mime })) };
+                }
+                if (sample?.uri) {
+                  const sep = sample.uri.includes('?') ? '&' : '?';
+                  const vidResp = await fetch(`${sample.uri}${sep}key=${encodeURIComponent(userKey)}`);
+                  if (vidResp.ok) {
+                    const blob = await vidResp.blob();
+                    return { ok: true, model: veoModel, mimeType: sample.mimeType || 'video/mp4', videoUrl: URL.createObjectURL(blob) };
+                  }
+                }
+                lastVeoErr = pollJson?.error?.message || 'Veo completed without video output.';
+                break;
+              }
+            }
+          } catch (vErr) {
+            lastVeoErr = String(vErr?.message || vErr || lastVeoErr);
+          }
+        }
+      }
+      return { ok: false, error: lastVeoErr };
     }
 
     function preloadStudioCoverForExport(srcUrl) {
@@ -4767,6 +4855,15 @@
         return;
       }
       if (isExportingVideo) return;
+      const hasVisualMedia = Boolean(
+        studioMediaCache.veoVideoUrl ||
+        (Array.isArray(studioMediaCache.sceneDataUrls) && studioMediaCache.sceneDataUrls.length > 0) ||
+        studioMediaCache.uploadedPhotoDataUrl
+      );
+      if (!hasVisualMedia) {
+        showToast('⚠️ Generate Live AI visuals or upload a photo before exporting .MP4!', 'error');
+        return;
+      }
 
       const TARGET_FPS = 30;
       const DURATION_MS = 12000;
@@ -5438,12 +5535,11 @@
           if (mode === 'photo' && studioMediaCache.uploadedPhotoDataUrl) {
             studioMediaCache.sceneDataUrls = [0, 1, 2, 3].map(() => studioMediaCache.uploadedPhotoDataUrl);
           } else {
-            studioMediaCache.sceneDataUrls = scenes.map((sc, idx) => generatePhotorealisticSceneBackdropDataUrl(sc, idx, cat));
+            studioMediaCache.sceneDataUrls = [];
           }
           s.coverDataUrl = studioMediaCache.sceneDataUrls[0] || '';
         } else if (mode === 'photo') {
-          // Photo-to-Video: Transform uploaded photo into 4 distinct AI scenes via Nano Banana (image-to-image),
-          // falling back per-scene to dynamic 3D graded cuts only if an individual AI image call fails.
+          // Photo-to-Video: Transform uploaded photo into 4 distinct AI scenes via Nano Banana (image-to-image)
           const imgResults = await Promise.allSettled(
             scenes.map((sc, idx) =>
               callImagenBackend({
@@ -5451,42 +5547,60 @@
                 imageBase64: photoBase64,
                 imageMimeType: photoMime,
                 aspectRatio: '9:16'
-              }).catch(() => null)
+              })
             )
           );
           const photoImg = await preloadStudioCoverForExport(studioMediaCache.uploadedPhotoDataUrl || s.coverDataUrl);
           let aiPhotoSceneCount = 0;
+          let aiImageErr = '';
           const finalPhotoScenes = scenes.map((sc, idx) => {
             const r = imgResults[idx];
             if (r && r.status === 'fulfilled' && r.value && r.value.ok && r.value.dataUrl) {
               aiPhotoSceneCount++;
               return r.value.dataUrl;
             }
+            if (r && r.status === 'fulfilled' && r.value?.error && !aiImageErr) aiImageErr = r.value.error;
+            if (r && r.status === 'rejected' && !aiImageErr) aiImageErr = String(r.reason?.message || r.reason || '');
             return createCinematicPhotoSceneDataUrl(photoImg, idx, cat, sc);
           });
           studioMediaCache.sceneDataUrls = finalPhotoScenes;
           s.coverDataUrl = finalPhotoScenes[0] || studioMediaCache.uploadedPhotoDataUrl || s.coverDataUrl;
           s.engineUsed = aiPhotoSceneCount > 0 ? 'AI_PHOTO_TO_VIDEO' : 'PHOTO_3D_MOTION';
+          if (aiPhotoSceneCount === 0) {
+            s.errorMsg = `Live AI Photo Transformation failed (${aiImageErr || veoRes?.error || 'Nano Banana / Veo unavailable on Firebase Spark tier'}). Animating your original photo with 3D motion — enable Blaze billing or add a Gemini API key in Settings for full AI scene transformation.`;
+          }
         } else {
-          // Prompt / Script mode: generate 4 AI scene stills in parallel via Nano Banana / Imagen
+          // Prompt / Script mode: generate 4 real AI scene stills in parallel via Nano Banana
           const imgResults = await Promise.allSettled(
             scenes.map((sc) =>
               callImagenBackend({
                 prompt: `Photorealistic 9:16 vertical film still, 35mm cinema lens, ${sc.visualPrompt || sc.caption || topic}, category ${cat.titleEnglish}, dramatic realistic lighting, no text overlay`,
                 aspectRatio: '9:16'
-              }).catch(() => null)
+              })
             )
           );
-          const finalSceneUrls = scenes.map((sc, idx) => {
-            const r = imgResults[idx];
+          const validAiUrls = [];
+          let aiImageErr = '';
+          imgResults.forEach((r) => {
             if (r && r.status === 'fulfilled' && r.value && r.value.ok && r.value.dataUrl) {
-              return r.value.dataUrl;
+              validAiUrls.push(r.value.dataUrl);
+            } else if (r && r.status === 'fulfilled' && r.value?.error && !aiImageErr) {
+              aiImageErr = r.value.error;
+            } else if (r && r.status === 'rejected' && !aiImageErr) {
+              aiImageErr = String(r.reason?.message || r.reason || '');
             }
-            return generatePhotorealisticSceneBackdropDataUrl(sc, idx, cat);
           });
-          studioMediaCache.sceneDataUrls = finalSceneUrls;
-          s.coverDataUrl = finalSceneUrls[0] || '';
-          s.engineUsed = 'IMAGEN_MULTI_SCENE';
+          if (validAiUrls.length > 0) {
+            studioMediaCache.sceneDataUrls = [0, 1, 2, 3].map((i) => validAiUrls[i] || validAiUrls[i % validAiUrls.length]);
+            s.coverDataUrl = studioMediaCache.sceneDataUrls[0] || '';
+            s.engineUsed = 'IMAGEN_MULTI_SCENE';
+          } else {
+            studioMediaCache.sceneDataUrls = [];
+            s.coverDataUrl = '';
+            s.engineUsed = 'AI_VISUAL_ERROR';
+            const reason = aiImageErr || veoRes?.error || 'Firebase AI image generation requires Blaze billing or a Gemini API key.';
+            s.errorMsg = `${reason} (Firebase project gen-lang-client-0822394015 needs Blaze plan for live Nano Banana AI images, or paste your Gemini API key in Settings to unlock Veo & AI visuals.)`;
+          }
         }
 
         refreshStudioSceneImagesCache();
@@ -5494,16 +5608,18 @@
 
         state.profile.videosUsed += 1;
         state.profile.aiGenCount = (state.profile.aiGenCount || 0) + 1;
-        s.isPlaying = true;
-        s.progressStep = 3;
+        s.isPlaying = s.engineUsed !== 'AI_VISUAL_ERROR';
+        s.progressStep = s.engineUsed === 'AI_VISUAL_ERROR' ? 2 : 3;
         s.progressStage = s.engineUsed === 'VEO_VIDEO'
           ? '3. Google Veo 9:16 MP4 Stream Ready!'
           : s.engineUsed === 'AI_PHOTO_TO_VIDEO'
             ? '3. Nano Banana AI Photo-to-Video 1080×1920 @ 30FPS Ready!'
-            : s.aiSource === 'SMART_STUDIO'
-              ? '3. Smart 4-Scene 1080×1920 @ 30FPS Ready!'
-              : '3. 4-Scene 1080×1920 @ 30FPS Motion Ready!';
-        s.progressPct = 100;
+            : s.engineUsed === 'AI_VISUAL_ERROR'
+              ? '⚠️ Script & Voice Ready — Live AI Video/Images Failed'
+              : s.engineUsed === 'PHOTO_3D_MOTION'
+                ? '3. 3D Photo Motion Ready (Live AI Visual Transform Failed)'
+                : '3. 4-Scene AI Video 1080×1920 @ 30FPS Ready!';
+        s.progressPct = s.engineUsed === 'AI_VISUAL_ERROR' ? 65 : 100;
         state.aiHistory.unshift({
           id: 'ai_' + Date.now(),
           type: mode === 'photo' ? 'PHOTO_TO_VIDEO' : mode === 'script' ? 'SCRIPT_TO_VIDEO' : 'TEXT_TO_VIDEO',
@@ -5523,77 +5639,48 @@
           setTimeout(() => speakStudioVoiceover(s.voiceoverText), 250);
         }
 
-        const readyLabel = s.engineUsed === 'VEO_VIDEO'
-          ? '🎬 Google Veo Native 9:16 Video Ready!'
-          : s.engineUsed === 'AI_PHOTO_TO_VIDEO'
-            ? '✨ Nano Banana AI Transformed Video Ready!'
-            : s.engineUsed === 'PHOTO_3D_MOTION'
-              ? '📸 3D Photo Motion Reel Ready!'
-              : '🎞️ 4-Scene Photorealistic AI Reel Ready!';
-        showToast(readyLabel, 'success');
+        if (s.engineUsed === 'AI_VISUAL_ERROR') {
+          showToast('⚠️ Live AI visuals failed — check Blaze billing or add Gemini API key in Settings.', 'error');
+        } else {
+          const readyLabel = s.engineUsed === 'VEO_VIDEO'
+            ? '🎬 Google Veo Native 9:16 Video Ready!'
+            : s.engineUsed === 'AI_PHOTO_TO_VIDEO'
+              ? '✨ Nano Banana AI Transformed Video Ready!'
+              : s.engineUsed === 'PHOTO_3D_MOTION'
+                ? '📸 3D Photo Motion Ready (see Notice for AI transform)'
+                : '🎞️ 4-Scene Photorealistic AI Reel Ready!';
+          showToast(readyLabel, s.engineUsed === 'PHOTO_3D_MOTION' ? 'info' : 'success');
 
-        if (s.engineUsed !== 'VEO_VIDEO') {
-          if (state.profile.aiGenCount % 3 === 0) {
-            UnityAdEngine.showInterstitial('ai_gen', () => {
-              if (activeOverlay === 'oneClickAiStudio' && !isExportingVideo) {
-                exportOneClickReelVideo();
-              }
-            });
-          } else {
-            setTimeout(() => {
-              if (activeOverlay === 'oneClickAiStudio' && !isExportingVideo) {
-                exportOneClickReelVideo();
-              }
-            }, 450);
+          if (s.engineUsed !== 'VEO_VIDEO') {
+            if (state.profile.aiGenCount % 3 === 0) {
+              UnityAdEngine.showInterstitial('ai_gen', () => {
+                if (activeOverlay === 'oneClickAiStudio' && !isExportingVideo) {
+                  exportOneClickReelVideo();
+                }
+              });
+            } else {
+              setTimeout(() => {
+                if (activeOverlay === 'oneClickAiStudio' && !isExportingVideo) {
+                  exportOneClickReelVideo();
+                }
+              }, 450);
+            }
           }
         }
       } catch (err) {
-        // Guaranteed zero-error rescue: NEVER fail with a red alert box; always render the 4-scene AI video!
-        const rescue = buildResilientStudioScenesFallback({
-          mode,
-          topic,
-          scriptText: customScript,
-          category: cat,
-          beatName: activeBeat.name
-        });
-        const scenes = rescue.data.scenes;
-        s.studioVersion = 3;
-        s.errorMsg = '';
-        s.aiSource = 'SMART_STUDIO';
-        s.title = rescue.data.title;
-        s.voiceoverText = rescue.data.voiceoverText;
-        s.script = `${rescue.data.script}\n\n🛍️ Shop Deals (ID ${CONSTANTS.AFFILIATE_TAG}): ${CONSTANTS.PERMANENT_OWNER_AFFILIATE_LINK}`;
-        s.hashtags = rescue.data.hashtags;
-        s.scenes = scenes;
-
-        if (mode === 'photo' && (studioMediaCache.uploadedPhotoDataUrl || s.coverDataUrl)) {
-          const photoImg = await preloadStudioCoverForExport(studioMediaCache.uploadedPhotoDataUrl || s.coverDataUrl);
-          studioMediaCache.sceneDataUrls = scenes.map((sc, idx) => createCinematicPhotoSceneDataUrl(photoImg, idx, cat, sc));
-          s.engineUsed = 'PHOTO_3D_MOTION';
-        } else {
-          studioMediaCache.sceneDataUrls = scenes.map((sc, idx) => generatePhotorealisticSceneBackdropDataUrl(sc, idx, cat));
-          s.engineUsed = 'IMAGEN_MULTI_SCENE';
-        }
-        s.coverDataUrl = studioMediaCache.sceneDataUrls[0] || '';
+        studioMediaCache.sceneDataUrls = [];
+        s.coverDataUrl = '';
+        s.engineUsed = 'AI_VISUAL_ERROR';
+        s.errorMsg = String(err?.message || err || 'Live AI video generation failed. Check connection, Blaze billing, or Gemini API key.');
         refreshStudioSceneImagesCache();
-        reelPreviewElapsedSec = 0;
-
         isStudioGenerating = false;
-        s.isPlaying = true;
-        s.progressStep = 3;
-        s.progressStage = '3. Smart 4-Scene 1080×1920 @ 30FPS Ready!';
-        s.progressPct = 100;
+        s.isPlaying = false;
+        s.progressStep = 2;
+        s.progressStage = '⚠️ AI Generation Error';
+        s.progressPct = 50;
         saveState();
         renderOverlay();
-        if (s.voiceEnabled !== false) {
-          setTimeout(() => speakStudioVoiceover(s.voiceoverText), 250);
-        }
-        showToast('🎞️ 4-Scene AI Video Ready!', 'success');
-        setTimeout(() => {
-          if (activeOverlay === 'oneClickAiStudio' && !isExportingVideo) {
-            exportOneClickReelVideo();
-          }
-        }, 450);
+        showToast('⚠️ AI Generation Error — tap Retry or check Settings.', 'error');
       }
     }
 
@@ -6930,8 +7017,8 @@
 
       const SYSTEM_PROMPT = "You are ViralBoost AI, an expert bilingual (Hindi + Hinglish + English) short-form video strategist and social growth engineer for Indian creators on Instagram Reels, YouTube Shorts, Facebook Reels, and Telegram.";
 
-      const AI_MODEL_CASCADE = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
-      const IMAGE_MODEL_CASCADE = ["gemini-nano-banana-2.1", "gemini-3.1-flash-lite-image", "gemini-3.8-flash"];
+      const AI_MODEL_CASCADE = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+      const IMAGE_MODEL_CASCADE = ["gemini-nano-banana-2.1", "gemini-3.1-flash-lite-image", "gemini-3-pro-image"];
 
       function buildAiModels(aiInstance, modelName = "gemini-3.8-flash") {
         return {
@@ -6959,21 +7046,16 @@
             model: modelName,
             systemInstruction: SYSTEM_PROMPT
           }),
-          getImagen: typeof FirebaseAI.getImagenModel === "function"
-            ? (aspectRatio = "9:16") => FirebaseAI.getImagenModel(aiInstance, {
-                model: "imagen-3.0-generate-002",
-                generationConfig: {
-                  numberOfImages: 1,
-                  aspectRatio
-                }
-              })
-            : null,
-          getGeminiImage: (imgModel = "gemini-nano-banana-2.1") => getGenerativeModel(aiInstance, {
-            model: imgModel,
-            generationConfig: {
-              responseModalities: ["IMAGE", "TEXT"]
-            }
-          })
+          getGeminiImage: (imgModel = "gemini-nano-banana-2.1", aspectRatio = "9:16") => {
+            const imageModality = FirebaseAI.ResponseModality?.IMAGE || "IMAGE";
+            const textModality = FirebaseAI.ResponseModality?.TEXT || "TEXT";
+            const cfg = { responseModalities: [imageModality, textModality] };
+            if (aspectRatio) cfg.imageConfig = { aspectRatio: String(aspectRatio) };
+            return getGenerativeModel(aiInstance, {
+              model: imgModel,
+              generationConfig: cfg
+            });
+          }
         };
       }
 
@@ -7005,7 +7087,7 @@
         );
       }
 
-      function withModelTimeout(promise, ms = 10000, label = "AI request") {
+      function withModelTimeout(promise, ms = 45000, label = "AI request") {
         let timer = null;
         return Promise.race([
           promise,
@@ -7024,18 +7106,18 @@
           try {
             if (appCheckTokenOk) {
               try {
-                return await withModelTimeout(task(buildAiModels(primaryAi, modelName)), 10000, modelName);
+                return await withModelTimeout(task(buildAiModels(primaryAi, modelName)), 45000, modelName);
               } catch (err) {
                 if (isAppCheckFailure(err)) {
                   console.warn(`Primary App Check AI request rejected on ${modelName}; retrying direct Firebase AI Logic instance:`, err?.message || err);
                   appCheckTokenOk = false;
                   bridge.appCheckReady = false;
-                  return await withModelTimeout(task(buildAiModels(directAi, modelName)), 10000, modelName);
+                  return await withModelTimeout(task(buildAiModels(directAi, modelName)), 45000, modelName);
                 }
                 throw err;
               }
             }
-            return await withModelTimeout(task(buildAiModels(directAi, modelName)), 10000, modelName);
+            return await withModelTimeout(task(buildAiModels(directAi, modelName)), 45000, modelName);
           } catch (err) {
             lastErr = err;
             if (i < models.length - 1 && isRetryableAiError(err)) {
@@ -7159,7 +7241,8 @@
       bridge.generateImage = async ({ prompt, imageBase64 = "", imageMimeType = "image/jpeg", aspectRatio = "9:16" }) => {
         bridge.lastAiError = "";
         const imgPrompt = String(prompt || "Vibrant creator studio artwork");
-        const aiClient = appCheckTokenOk ? primaryAi : directAi;
+        const imageModality = FirebaseAI.ResponseModality?.IMAGE || "IMAGE";
+        const textModality = FirebaseAI.ResponseModality?.TEXT || "TEXT";
 
         const buildImgContents = () => {
           if (imageBase64) {
@@ -7174,88 +7257,64 @@
           return imgPrompt;
         };
 
+        const runSingleImageAttempt = async (client, imgModel, withAspectCfg) => {
+          const cfg = { responseModalities: [imageModality, textModality] };
+          if (withAspectCfg && aspectRatio) cfg.imageConfig = { aspectRatio: String(aspectRatio) };
+          const gModel = getGenerativeModel(client, { model: imgModel, generationConfig: cfg });
+          const gRes = await withModelTimeout(
+            gModel.generateContent(buildImgContents()),
+            45000,
+            imgModel
+          );
+          const parts = gRes?.response?.candidates?.[0]?.content?.parts || [];
+          const inline = parts.find(p => p?.inlineData?.data);
+          if (inline?.inlineData?.data) {
+            const mime = inline.inlineData.mimeType || "image/png";
+            return {
+              ok: true,
+              model: imgModel,
+              mimeType: mime,
+              dataUrl: `data:${mime};base64,${inline.inlineData.data}`
+            };
+          }
+          return null;
+        };
+
         try {
-          // When transforming a user-uploaded photo (imageBase64 present), call Nano Banana image-to-image models directly
-          if (!imageBase64) {
-            const modelsObj = buildAiModels(aiClient, "gemini-3.8-flash");
-            if (typeof modelsObj.getImagen === "function") {
+          for (const imgModel of IMAGE_MODEL_CASCADE) {
+            for (const withAspectCfg of [true, false]) {
+              const activeAi = appCheckTokenOk ? primaryAi : directAi;
               try {
-                const res = await withModelTimeout(
-                  modelsObj.getImagen(aspectRatio).generateImages(imgPrompt),
-                  35000,
-                  "imagen-3.0-generate-002"
-                );
-                if (res?.images?.length > 0 && res.images[0]?.bytesBase64Encoded) {
-                  const img = res.images[0];
-                  const mime = img.mimeType || "image/png";
-                  return { ok: true, mimeType: mime, dataUrl: `data:${mime};base64,${img.bytesBase64Encoded}` };
-                }
-              } catch (imErr) {
-                if (isAppCheckFailure(imErr)) {
+                const res = await runSingleImageAttempt(activeAi, imgModel, withAspectCfg);
+                if (res) return res;
+                break;
+              } catch (mErr) {
+                if (isAppCheckFailure(mErr)) {
                   appCheckTokenOk = false;
                   bridge.appCheckReady = false;
+                  try {
+                    const dRes = await runSingleImageAttempt(directAi, imgModel, withAspectCfg);
+                    if (dRes) return dRes;
+                  } catch (dErr) {
+                    bridge.lastAiError = String(dErr?.message || dErr || mErr?.message || "");
+                  }
+                } else {
+                  bridge.lastAiError = String(mErr?.message || mErr || "");
+                }
+                const errLower = bridge.lastAiError.toLowerCase();
+                if (!withAspectCfg || (!errLower.includes("imageconfig") && !errLower.includes("aspectratio") && !errLower.includes("invalid"))) {
+                  break;
                 }
               }
             }
           }
-
-          const activeAi = appCheckTokenOk ? primaryAi : directAi;
-          for (const imgModel of IMAGE_MODEL_CASCADE) {
-            try {
-              const gModel = getGenerativeModel(activeAi, {
-                model: imgModel,
-                generationConfig: { responseModalities: ["IMAGE", "TEXT"] }
-              });
-              const gRes = await withModelTimeout(
-                gModel.generateContent(buildImgContents()),
-                38000,
-                imgModel
-              );
-              const parts = gRes?.response?.candidates?.[0]?.content?.parts || [];
-              const inline = parts.find(p => p?.inlineData?.data);
-              if (inline?.inlineData?.data) {
-                const mime = inline.inlineData.mimeType || "image/png";
-                return {
-                  ok: true,
-                  model: imgModel,
-                  mimeType: mime,
-                  dataUrl: `data:${mime};base64,${inline.inlineData.data}`
-                };
-              }
-            } catch (mErr) {
-              if (isAppCheckFailure(mErr)) {
-                appCheckTokenOk = false;
-                bridge.appCheckReady = false;
-                try {
-                  const directModel = getGenerativeModel(directAi, {
-                    model: imgModel,
-                    generationConfig: { responseModalities: ["IMAGE", "TEXT"] }
-                  });
-                  const dRes = await withModelTimeout(
-                    directModel.generateContent(buildImgContents()),
-                    38000,
-                    imgModel
-                  );
-                  const dParts = dRes?.response?.candidates?.[0]?.content?.parts || [];
-                  const dInline = dParts.find(p => p?.inlineData?.data);
-                  if (dInline?.inlineData?.data) {
-                    const mime = dInline.inlineData.mimeType || "image/png";
-                    return {
-                      ok: true,
-                      model: imgModel,
-                      mimeType: mime,
-                      dataUrl: `data:${mime};base64,${dInline.inlineData.data}`
-                    };
-                  }
-                } catch (_) {}
-              }
-              bridge.lastAiError = String(mErr?.message || mErr || "");
-            }
-          }
-          throw new Error(bridge.lastAiError || "Live AI returned no image output.");
+          const finalMsg = bridge.lastAiError || "Live AI returned no image output.";
+          bridge.lastAiError = finalMsg;
+          return { ok: false, error: finalMsg };
         } catch (imgErr) {
-          bridge.lastAiError = String(imgErr?.message || imgErr || "AI Image generation error");
-          throw imgErr;
+          const errMsg = String(imgErr?.message || imgErr || "AI Image generation error");
+          bridge.lastAiError = errMsg;
+          return { ok: false, error: errMsg };
         }
       };
 

@@ -43,7 +43,7 @@ module.exports = async function handler(req, res) {
 
     // 1) Optional Real Google Veo Video Generation via Gemini API (predictLongRunning)
     if (action === 'veo') {
-      const veoModels = ['veo-2.0-generate-001', 'veo-3.0-generate-preview'];
+      const veoModels = ['veo-3.0-generate-preview', 'veo-2.0-generate-001'];
       let lastVeoErr = 'Veo video generation unavailable on this API key.';
       for (const veoModel of veoModels) {
         try {
@@ -131,7 +131,10 @@ module.exports = async function handler(req, res) {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 contents: [{ role: 'user', parts }],
-                generationConfig: { responseModalities: ['IMAGE', 'TEXT'] }
+                generationConfig: {
+                  responseModalities: ['IMAGE', 'TEXT'],
+                  imageConfig: { aspectRatio: String(body.aspectRatio || '9:16') }
+                }
               })
             }
           );
@@ -211,7 +214,7 @@ module.exports = async function handler(req, res) {
       generationConfig.responseMimeType = 'application/json';
     }
 
-    const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+    const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
     let geminiResp = null;
     let rawData = null;
     let modelUsed = models[0];

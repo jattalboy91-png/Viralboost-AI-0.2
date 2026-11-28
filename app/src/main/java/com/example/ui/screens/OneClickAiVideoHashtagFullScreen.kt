@@ -299,6 +299,7 @@ fun OneClickAiVideoHashtagFullScreen(
     var voiceEnabled by remember { mutableStateOf(true) }
     var isVoiceSpeaking by remember { mutableStateOf(false) }
     var statusBannerMessage by remember { mutableStateOf<String?>(null) }
+    var aiVisualErrorMessage by remember { mutableStateOf<String?>(null) }
 
     var ttsInstance by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(context) {
@@ -416,6 +417,7 @@ fun OneClickAiVideoHashtagFullScreen(
                         sceneBitmaps = listOf(bmp, bmp, bmp, bmp)
                     }
                     renderedVideoOutput = null
+                    aiVisualErrorMessage = null
                     statusBannerMessage = "📸 फोटो लोड हो गई! अब '1-Click Generate' दबाकर Photo-to-AI Video बनाएं।"
                 }
             }
@@ -484,6 +486,7 @@ fun OneClickAiVideoHashtagFullScreen(
             } else {
                 isGenerating = true
                 renderedVideoOutput = null
+                aiVisualErrorMessage = null
                 stopVoiceover()
                 generationProgress = 0.25f
                 generationStageText = when (studioMode) {
@@ -548,9 +551,16 @@ fun OneClickAiVideoHashtagFullScreen(
                         isRealApiCall = pkg.isRealApiCall,
                         errorMessage = pkg.errorMessage
                     )
-                    generationProgress = 1.0f
+                    val visualFailed = genBmps.isEmpty() && nextBitmaps.isEmpty()
+                    aiVisualErrorMessage = if (genBmps.isEmpty()) {
+                        (imageNote ?: "Nano Banana AI image generation failed.") +
+                            "\n(Firebase project Blaze billing & App Check are required for live AI images.)"
+                    } else {
+                        null
+                    }
+                    generationProgress = if (visualFailed) 0.65f else 1.0f
                     isGenerating = false
-                    isVideoPlaying = true
+                    isVideoPlaying = !visualFailed
                     previewElapsedSec = 0f
 
                     statusBannerMessage = when {
@@ -558,10 +568,10 @@ fun OneClickAiVideoHashtagFullScreen(
                             "✨ AI ने आपकी फोटो से 4 बिल्कुल नए सिनेमैटिक सीन बना दिए! नीचे .MP4 डाउनलोड करें।"
                         genBmps.isNotEmpty() ->
                             "🎬 ${pkg.modelUsed} + Nano Banana AI ने 4-Scene वीडियो तैयार कर दिया! नीचे .MP4 डाउनलोड करें।"
-                        imageNote != null ->
-                            "⚠️ AI Image note: $imageNote — 30FPS 3D Motion वीडियो तैयार है, नीचे से .MP4 सेव करें।"
+                        studioMode == "photo" && nextBitmaps.isNotEmpty() ->
+                            "⚠️ AI Photo Transform Note: ${imageNote ?: "Firebase Blaze limit"} — आपकी असली फोटो 3D Motion में चल रही है।"
                         else ->
-                            "🎞️ 4-Scene 30FPS AI वीडियो तैयार! नीचे 'गैलरी में सेव करें' पर .MP4 डाउनलोड करें।"
+                            "⚠️ AI Visuals Error: ${imageNote ?: "Nano Banana AI images failed"} — Firebase Blaze billing जांचें और Retry दबाएं।"
                     }
                     if (voiceEnabled) {
                         speakHindiVoiceover(pkg.voiceoverText)
@@ -572,7 +582,14 @@ fun OneClickAiVideoHashtagFullScreen(
     }
 
     val renderAndSaveOrShareMp4: (shareAfterRender: Boolean) -> Unit = { shareAfterRender ->
-        if (!isRenderingMp4) {
+        if (sceneBitmaps.isEmpty()) {
+            statusBannerMessage = "⚠️ पहले Live AI सीन या फोटो जनरेट करें (No AI visuals available)"
+            Toast.makeText(
+                context,
+                "⚠️ पहले Live AI Visuals या Photo जनरेट करें!",
+                Toast.LENGTH_LONG
+            ).show()
+        } else if (!isRenderingMp4) {
             isRenderingMp4 = true
             mp4RenderProgress = 0.05f
             statusBannerMessage = "🎬 720×1280 @ 30FPS HD .MP4 वीडियो रेंडर हो रहा है..."
@@ -1461,37 +1478,71 @@ fun OneClickAiVideoHashtagFullScreen(
                                                 translationX = motionTx
                                             )
                                     )
+                                } else if (aiVisualErrorMessage != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color(0xFF1A0B1E))
+                                            .padding(16.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "⚠️ Live AI Visuals Error",
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFFFCA5A5)
+                                            )
+                                            Text(
+                                                text = aiVisualErrorMessage ?: "",
+                                                fontSize = 11.sp,
+                                                color = Color(0xFFE5E7EB),
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 6,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Button(
+                                                onClick = { executeOneClickGenerate() },
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFBBF24)),
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.height(48.dp)
+                                            ) {
+                                                Text(
+                                                    text = "🔄 Retry AI Video",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = Color.Black
+                                                )
+                                            }
+                                        }
+                                    }
                                 } else {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val centerX = size.width / 2f
-                                        val centerY = size.height / 2f
-                                        val driftX = kotlin.math.cos(Math.toRadians(wavePhase.toDouble())).toFloat() * 48f
-                                        val driftY = kotlin.math.sin(Math.toRadians(wavePhase.toDouble())).toFloat() * 28f
-                                        drawCircle(
-                                            brush = Brush.radialGradient(
-                                                colors = listOf(
-                                                    Color.White.copy(alpha = 0.25f),
-                                                    selectedCategory.accentColor.copy(alpha = 0.35f * pulseGlow),
-                                                    Color.Transparent
-                                                ),
-                                                center = Offset(centerX + driftX, size.height * 0.28f),
-                                                radius = size.minDimension * 0.65f
-                                            ),
-                                            radius = size.minDimension * 0.65f,
-                                            center = Offset(centerX + driftX, size.height * 0.28f)
-                                        )
-                                        drawCircle(
-                                            brush = Brush.radialGradient(
-                                                colors = listOf(
-                                                    selectedCategory.secondaryColor.copy(alpha = 0.40f),
-                                                    Color.Transparent
-                                                ),
-                                                center = Offset(centerX - driftX, size.height * 0.65f + driftY),
-                                                radius = size.minDimension * 0.55f
-                                            ),
-                                            radius = size.minDimension * 0.55f,
-                                            center = Offset(centerX - driftX, size.height * 0.65f + driftY)
-                                        )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color(0xFF0A0D1F))
+                                            .padding(20.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = selectedCategory.emoji,
+                                                fontSize = 36.sp
+                                            )
+                                            Text(
+                                                text = "Tap Generate below for Live 4-Scene AI Video",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF93C5FD),
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
                                     }
                                 }
 
@@ -1944,20 +1995,28 @@ fun OneClickAiVideoHashtagFullScreen(
                             }
 
                             statusBannerMessage?.let { msg ->
+                                val isWarningOrError = msg.contains("⚠️") || aiVisualErrorMessage != null
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF064E3B).copy(alpha = 0.55f))
-                                        .border(1.dp, Color(0xFF10B981), RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (isWarningOrError) Color(0xFF7F1D1D).copy(alpha = 0.65f)
+                                            else Color(0xFF064E3B).copy(alpha = 0.55f)
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (isWarningOrError) Color(0xFFEF4444) else Color(0xFF10B981),
+                                            RoundedCornerShape(10.dp)
+                                        )
                                         .padding(10.dp)
                                 ) {
                                     Text(
                                         text = msg,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF6EE7B7)
+                                        color = if (isWarningOrError) Color(0xFFFCA5A5) else Color(0xFF6EE7B7)
                                     )
                                 }
                             }
@@ -2295,9 +2354,10 @@ fun OneClickAiVideoHashtagFullScreen(
                                             }
                                         }
                                     },
-                                    enabled = !isRenderingMp4,
+                                    enabled = !isRenderingMp4 && sceneBitmaps.isNotEmpty(),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFF00C853)
+                                        containerColor = Color(0xFF00C853),
+                                        disabledContainerColor = Color(0xFF1E293B)
                                     ),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
@@ -2313,7 +2373,7 @@ fun OneClickAiVideoHashtagFullScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = if (isRenderingMp4) "⏳ .MP4 रेंडर हो रहा है (${(mp4RenderProgress * 100).toInt()}%)..." else "🌐 1-Click Share .MP4 to IG, YT & WhatsApp",
+                                        text = if (isRenderingMp4) "⏳ .MP4 रेंडर हो रहा है (${(mp4RenderProgress * 100).toInt()}%)..." else if (sceneBitmaps.isEmpty()) "⚠️ पहले Live AI Visuals जनरेट करें" else "🌐 1-Click Share .MP4 to IG, YT & WhatsApp",
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 12.5.sp,
                                         color = Color.White
@@ -2332,14 +2392,14 @@ fun OneClickAiVideoHashtagFullScreen(
                                                 renderAndSaveOrShareMp4(false)
                                             }
                                         },
-                                        enabled = !isRenderingMp4,
+                                        enabled = !isRenderingMp4 && sceneBitmaps.isNotEmpty(),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = Color(0xFF1E293B)
                                         ),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(46.dp)
+                                            .height(48.dp)
                                             .testTag("download_phone_gallery_button")
                                     ) {
                                         if (isRenderingMp4) {
@@ -2358,7 +2418,7 @@ fun OneClickAiVideoHashtagFullScreen(
                                         }
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = if (isRenderingMp4) "${(mp4RenderProgress * 100).toInt()}% .MP4" else "गैलरी में .MP4 सेव करें",
+                                            text = if (isRenderingMp4) "${(mp4RenderProgress * 100).toInt()}% .MP4" else if (sceneBitmaps.isEmpty()) "No AI Video" else "गैलरी में .MP4 सेव करें",
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 11.5.sp,
                                             color = Color.White

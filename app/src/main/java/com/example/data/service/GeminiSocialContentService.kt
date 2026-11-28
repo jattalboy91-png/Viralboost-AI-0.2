@@ -212,7 +212,7 @@ class GeminiSocialContentService {
         for (modelName in TEXT_MODEL_CASCADE) {
             try {
                 val model = structuredModelFor(modelName)
-                val response = withTimeout(14_000L) {
+                val response = withTimeout(45_000L) {
                     model.generateContent(fullPrompt)
                 }
                 val jsonString = response.text
@@ -279,7 +279,7 @@ class GeminiSocialContentService {
         for (modelName in TEXT_MODEL_CASCADE) {
             try {
                 val model = studioModelFor(modelName)
-                val response = withTimeout(14_000L) {
+                val response = withTimeout(45_000L) {
                     if (mode == "photo" && scaledPhoto != null) {
                         model.generateContent(
                             content {
@@ -354,7 +354,7 @@ class GeminiSocialContentService {
                     for (imgModelName in IMAGE_MODEL_CASCADE) {
                         try {
                             val model = imageModelFor(imgModelName)
-                            val response = withTimeout(45_000L) {
+                            val response = withTimeout(60_000L) {
                                 if (scaledInput != null) {
                                     model.generateContent(
                                         content {
@@ -372,15 +372,16 @@ class GeminiSocialContentService {
                             if (bmp != null) {
                                 return@async bmp
                             }
+                            sharedErrMsg = "$imgModelName returned no image output."
                         } catch (e: CancellationException) {
                             if (e is TimeoutCancellationException) {
-                                sharedErrMsg = "AI image generation timed out after 45s"
+                                sharedErrMsg = "AI image generation timed out after 60s on $imgModelName"
                                 logError("Timeout on $imgModelName scene $idx", e)
                             } else {
                                 throw e
                             }
                         } catch (t: Throwable) {
-                            sharedErrMsg = t.localizedMessage ?: "AI image model unavailable"
+                            sharedErrMsg = t.localizedMessage ?: t.message ?: "AI image model unavailable ($imgModelName)"
                             logError("Image generation failed on $imgModelName scene $idx", t)
                         }
                     }
@@ -390,7 +391,7 @@ class GeminiSocialContentService {
         }
 
         val bitmaps = results.filterNotNull()
-        val finalErr = if (bitmaps.isEmpty()) sharedErrMsg else null
+        val finalErr = if (bitmaps.isEmpty()) (sharedErrMsg ?: "AI image generation returned no frames. Ensure Firebase Blaze billing & App Check are active.") else null
         bitmaps to finalErr
     }
 
