@@ -125,6 +125,11 @@
       50% { transform: translateY(-4px); }
     }
     .float-soft { animation: floatSoft 3s ease-in-out infinite; }
+    @keyframes mallPopIn {
+      0% { opacity: 0; transform: translateY(14px) scale(0.96); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .mall-pop-in { animation: mallPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
     input, textarea, select { color-scheme: dark; }
     html.light input, html.light textarea, html.light select { color-scheme: light; }
   </style>
@@ -503,17 +508,68 @@
     ];
 
     const SHOPSY_MEGA_CATALOG = [
-      { id: 1, title: 'Min 65% Off on Label Ritu Kumar & Ethnic Sets', category: 'Ethnic Fashion', discountText: 'Min 65% OFF', price: '₹551', oldPrice: '₹1,599', commission: 'Upto 12.5% Profit | ID: 5665937', rating: '★ 4.6', emoji: '👘' },
-      { id: 2, title: 'Min 65% Off on GAS Apparels & Designer Shoes', category: 'Footwear', discountText: 'Min 65% OFF', price: '₹499', oldPrice: '₹1,499', commission: 'Upto 10% Profit | ID: 5665937', rating: '★ 4.8', emoji: '👟' },
-      { id: 3, title: 'Pro Wireless Noise-Cancelling Earbuds & Tech', category: 'Audio & Tech', discountText: '78% OFF', price: '₹349', oldPrice: '₹1,499', commission: 'Affiliate Commission | ID: 5665937', rating: '★ 4.7', emoji: '🎧' },
-      { id: 4, title: 'Smart Touch Fitness Watch HR+SpO2 Trackers', category: 'Smart Gadgets', discountText: '76% OFF', price: '₹599', oldPrice: '₹2,499', commission: 'Affiliate Commission | ID: 5665937', rating: '★ 4.9', emoji: '⌚' },
-      { id: 5, title: 'Waterproof 10-inch LED Ring Light & Creator Tripod', category: 'Creator Gear', discountText: '75% OFF', price: '₹299', oldPrice: '₹1,299', commission: 'Affiliate Commission | ID: 5665937', rating: '★ 4.8', emoji: '💡' },
-      { id: 6, title: '3-Piece Non-Stick Granite Kitchen Cookware Set', category: 'Home & Kitchen', discountText: '75% OFF', price: '₹799', oldPrice: '₹3,199', commission: 'Affiliate Commission | ID: 5665937', rating: '★ 4.5', emoji: '🍳' }
+      { id: 1, title: 'Min 65% Off on Label Ritu Kumar & Ethnic Sets', category: 'Ethnic Fashion', discountText: 'Min 65% OFF', price: '₹551', oldPrice: '₹1,599', commission: 'Upto 12.5% Creator Bonus', rating: '★ 4.6', emoji: '👘' },
+      { id: 2, title: 'Min 65% Off on GAS Apparels & Designer Shoes', category: 'Footwear', discountText: 'Min 65% OFF', price: '₹499', oldPrice: '₹1,499', commission: 'Upto 10% Creator Bonus', rating: '★ 4.8', emoji: '👟' },
+      { id: 3, title: 'Pro Wireless Noise-Cancelling Earbuds & Tech', category: 'Audio & Tech', discountText: '78% OFF', price: '₹349', oldPrice: '₹1,499', commission: 'Verified Partner Deal', rating: '★ 4.7', emoji: '🎧' },
+      { id: 4, title: 'Smart Touch Fitness Watch HR+SpO2 Trackers', category: 'Smart Gadgets', discountText: '76% OFF', price: '₹599', oldPrice: '₹2,499', commission: 'Verified Partner Deal', rating: '★ 4.9', emoji: '⌚' },
+      { id: 5, title: 'Waterproof 10-inch LED Ring Light & Creator Tripod', category: 'Creator Gear', discountText: '75% OFF', price: '₹299', oldPrice: '₹1,299', commission: 'Verified Partner Deal', rating: '★ 4.8', emoji: '💡' },
+      { id: 6, title: '3-Piece Non-Stick Granite Kitchen Cookware Set', category: 'Home & Kitchen', discountText: '75% OFF', price: '₹799', oldPrice: '₹3,199', commission: 'Verified Partner Deal', rating: '★ 4.5', emoji: '🍳' }
+    ];
+
+    const MEGA_MALL_STORES = [
+      {
+        id: 'shopsy',
+        name: 'Shopsy Mega Deals',
+        platform: 'Shopsy',
+        badge: '70-80% OFF',
+        subtitle: 'Fashion, Home & Daily Essentials',
+        icon: '🛍️',
+        cardGradient: 'from-[#3B0D42] via-[#230E3D] to-[#0F172A] border-pink-500/60',
+        badgeStyle: 'bg-pink-500 text-white',
+        btnStyle: 'from-pink-500 via-fuchsia-500 to-amber-400 text-slate-950',
+        getUrl: () => CONSTANTS.PERMANENT_OWNER_AFFILIATE_LINK
+      },
+      {
+        id: 'ajio',
+        name: 'AJIO Fashion Luxe',
+        platform: 'AJIO',
+        badge: 'UP TO 80% OFF',
+        subtitle: 'Trendy Brands & Sneakers',
+        icon: '👟',
+        cardGradient: 'from-[#381C08] via-[#26160D] to-[#0F172A] border-amber-400/60',
+        badgeStyle: 'bg-amber-400 text-slate-950',
+        btnStyle: 'from-amber-400 to-orange-500 text-slate-950',
+        getUrl: () => 'https://ajiio.in/5FhlAbZ'
+      },
+      {
+        id: 'flipkart',
+        name: 'Flipkart Big Savings',
+        platform: 'Flipkart',
+        badge: '70% OFF',
+        subtitle: 'Mobiles, Electronics & More',
+        icon: '⚡',
+        cardGradient: 'from-[#092442] via-[#0E1E38] to-[#0F172A] border-sky-400/60',
+        badgeStyle: 'bg-sky-400 text-slate-950',
+        btnStyle: 'from-sky-400 to-cyan-300 text-slate-950',
+        getUrl: () => 'https://fktr.in/tn5UHGV'
+      },
+      {
+        id: 'myntra',
+        name: 'Myntra Style Fest',
+        platform: 'Myntra',
+        badge: '60-87% OFF',
+        subtitle: 'Top Apparel & Beauty Deals',
+        icon: '👗',
+        cardGradient: 'from-[#3A0B28] via-[#241030] to-[#0F172A] border-rose-400/60',
+        badgeStyle: 'bg-gradient-to-r from-rose-500 to-amber-400 text-slate-950',
+        btnStyle: 'from-rose-500 to-pink-400 text-white',
+        getUrl: () => 'https://myntr.it/xSm6nUz'
+      }
     ];
 
     const TICKER_MESSAGES = [
       '🔥 Cloud Synced Creator Account: Earn Real Coins & Diamonds via Unity Rewarded Ads!',
-      '🛍️ Shopsy 75% OFF Mega Mall: +10 💎 & +15 🪙 on Every Verified Order (Tag 5665937)!',
+      '🛍️ Mega Shopping Mall (Up to 87% OFF): Shop Shopsy, AJIO, Flipkart & Myntra & Earn +5 💎!',
       '🤖 1-Click Live AI Studio: Gemini 3.8 Flash Scripts + 9:16 30FPS HD Video Export Ready!',
       '🚀 Real Creator Reels & Community Pool — Publish Your Channel Live to Firestore!'
     ];
@@ -588,7 +644,7 @@
           imagesUsed: 0,
           textUsed: 0,
           aiGenCount: 0,
-          referralCode: 'VB-5665937',
+          referralCode: 'VB-CREATOR',
           personalAffiliateLink: '',
           reminderTime: '09:00',
           reminderEnabled: true
@@ -600,6 +656,7 @@
           ordersLogged: 0,
           estimatedCommissionRupees: 0
         },
+        megaMallClaims: {},
         channels: emptyChannelsState(),
         transactions: [],
         aiHistory: [],
@@ -680,6 +737,7 @@
         }
         if (mergedProfile.username === 'ViralCreator_99') mergedProfile.username = '';
         if (mergedProfile.email === 'creator@viralboost.ai') mergedProfile.email = '';
+        if (!mergedProfile.referralCode || mergedProfile.referralCode === 'VB-5665937') mergedProfile.referralCode = 'VB-CREATOR';
 
         // Strip legacy dummy aiHistory, fake transactions, fake tickets & legacy mock channels
         const cleanAiHistory = Array.isArray(parsed.aiHistory)
@@ -741,6 +799,7 @@
           followedPoolIds: Array.isArray(parsed.followedPoolIds) ? parsed.followedPoolIds : [],
           legalAuditLogs: Array.isArray(parsed.legalAuditLogs) ? parsed.legalAuditLogs : def.legalAuditLogs,
           affiliateStats: { ...def.affiliateStats, ...(parsed.affiliateStats || {}) },
+          megaMallClaims: (parsed.megaMallClaims && typeof parsed.megaMallClaims === 'object') ? parsed.megaMallClaims : {},
           channels: sanitizeChannelsMap(parsed.channels),
           aiStudioState: cleanAiStudio,
           crossPoster: cleanCrossPoster,
@@ -1282,7 +1341,7 @@
         '',
         '━━━━━━━━━━━━━━━━━━━━━━',
         '🔥 महासेल! सबसे कम दाम और भारी डिस्काउंट Deals - अभी क्लिक करें!',
-        `🛍️ Best Deals (Tag ${CONSTANTS.AFFILIATE_TAG}): ${link}`,
+        `🛍️ Best Deals: ${link}`,
         `🚀 Try ViralBoost AI Live Web App: ${CONSTANTS.APP_URL}`
       ].join('\n');
     }
@@ -1914,7 +1973,7 @@
             <input id="hero-cp-title" type="text" value="${escapeHtml(cp.title)}" oninput="updateCrossPosterField('title', this.value)" placeholder="🔥 Video Viral Title (या AI से भरें)..." class="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none px-3 py-2 text-xs text-white" />
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input id="hero-cp-tags" type="text" value="${escapeHtml(cp.tags)}" oninput="updateCrossPosterField('tags', this.value)" placeholder="#ViralReels #Trending #Shorts" class="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none px-3 py-2 text-xs text-cyan-300" />
-              <input id="hero-cp-desc" type="text" value="${escapeHtml(cp.desc)}" oninput="updateCrossPosterField('desc', this.value)" placeholder="Caption + Auto Affiliate Link (Tag 5665937)" class="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none px-3 py-2 text-xs text-slate-200" />
+              <input id="hero-cp-desc" type="text" value="${escapeHtml(cp.desc)}" oninput="updateCrossPosterField('desc', this.value)" placeholder="Caption + Auto Verified Deal Link" class="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none px-3 py-2 text-xs text-slate-200" />
             </div>
 
             <button onclick="broadcastMultiPlatform()" class="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white font-display font-extrabold text-sm shadow-lg shadow-cyan-500/20 active:scale-[0.99] transition">
@@ -2105,30 +2164,40 @@
           <div id="home-gemini-output" class="hidden mt-3 rounded-xl bg-slate-950/90 border border-cyan-500/40 p-3 text-xs space-y-1.5"></div>
         </section>
 
-        <!-- 2A: Shopsy Shopping Now - 75% OFF + 10 Diamonds & 15 Coins -->
-        <section onclick="openOverlay('shopsyMall')" class="cursor-pointer rounded-2xl p-4 bg-gradient-to-r from-[#2D0A31] via-[#1E0B36] to-[#0F172A] border-2 border-pink-500/70 shadow-lg">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <span class="px-2 py-0.5 rounded bg-pink-500 text-white text-[9.5px] font-extrabold">🔥 75% OFF MEGA SALE</span>
-              <h3 class="font-display font-extrabold text-base text-white mt-1">🛍️ Shopsy Shopping Now — 75% OFF</h3>
-              <p class="text-[11px] text-amber-300 font-semibold mt-0.5">प्रति ऑर्डर +10 💎 और +15 🪙 रिवार्ड (Affiliate Tag: ${CONSTANTS.AFFILIATE_TAG})</p>
+        <!-- 2A: Shopsy Direct Shopping Card — 70-80% OFF +5 Diamonds -->
+        <section onclick="shopMegaStore('shopsy')" class="cursor-pointer rounded-2xl p-4 bg-gradient-to-br from-[#350B3B] via-[#1E0B36] to-[#0F172A] border-2 border-pink-500/75 shadow-xl shadow-pink-500/15 hover:border-pink-400 transition">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-full bg-pink-500 text-white text-[9.5px] font-extrabold tracking-wide">🔥 70-80% OFF MEGA DEALS</span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[9.5px] font-extrabold">+5 💎 Instant Bonus</span>
+              </div>
+              <h3 class="font-display font-extrabold text-base text-white mt-1.5">🛍️ Shopsy Mega Shopping Deals</h3>
+              <p class="text-[11px] text-amber-200/90 font-semibold mt-0.5">Fashion, Home &amp; Daily Essentials • Tap to shop &amp; earn +5 💎</p>
             </div>
-            <span class="text-3xl float-soft">🛍️</span>
+            <span class="text-3xl float-soft shrink-0">🛍️</span>
           </div>
-          <button onclick="event.stopPropagation(); openOverlay('shopsyMall')" class="mt-3 w-full py-2.5 rounded-xl bg-gradient-to-r from-pink-500 to-amber-400 text-slate-950 font-extrabold text-xs">
-            Explore Shopsy Mega Mall &amp; Earn +10 💎 →
+          <button onclick="event.stopPropagation(); shopMegaStore('shopsy')" class="mt-3 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-pink-500 via-fuchsia-500 to-amber-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-pink-500/30 hover:brightness-110 active:scale-[0.99] transition">
+            🛍️ Shop Now — 70-80% OFF (+5 💎)
           </button>
         </section>
 
-        <!-- 2B: Affiliate Hub & Rewards Card -->
-        <section onclick="openOverlay('affiliateHub')" class="cursor-pointer rounded-2xl p-4 app-card border-amber-400/50">
-          <div class="flex items-center justify-between">
-            <div>
-              <h3 class="font-display font-extrabold text-sm text-amber-300">🏷️ Affiliate Hub & Rewards (Tag: ${CONSTANTS.AFFILIATE_TAG})</h3>
-              <p class="text-[11px] text-slate-300 mt-0.5">Meesho • Flipkart • Amazon Deals | Share: +10 🪙 | Buy: +3 💎</p>
+        <!-- 2B: Mega Shopping Mall — Up to 87% OFF Multi-Store Launcher -->
+        <section onclick="openMegaShoppingMallModal()" class="cursor-pointer rounded-2xl p-4 bg-gradient-to-br from-[#1B103D] via-[#131B3A] to-[#0F172A] border-2 border-amber-400/65 shadow-xl shadow-amber-500/10 hover:border-amber-300 transition">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-[9.5px] font-extrabold">🔥 UP TO 87% OFF</span>
+                <span class="px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-[9.5px] font-bold">4 Top Stores</span>
+              </div>
+              <h3 class="font-display font-extrabold text-base text-amber-300 mt-1.5">🛍️ Mega Shopping Mall • Up to 87% OFF</h3>
+              <p class="text-[11px] text-slate-300 mt-0.5">Shopsy • AJIO • Flipkart • Myntra — +5 💎 reward per store!</p>
             </div>
-            <span class="px-2 py-1 rounded-lg bg-amber-400/20 text-amber-300 text-[10px] font-bold">OPEN HUB</span>
+            <span class="text-3xl shrink-0">🏬</span>
           </div>
+          <button onclick="event.stopPropagation(); openMegaShoppingMallModal()" class="mt-3 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-orange-400 to-pink-500 text-slate-950 font-extrabold text-xs shadow-lg shadow-amber-500/25 hover:brightness-110 active:scale-[0.99] transition">
+            Open Mall &amp; Save 87% ✨
+          </button>
         </section>
 
         <!-- 3: Rewarded Earning & Bonus Card -->
@@ -2146,7 +2215,7 @@
         <section class="rounded-2xl p-4 bg-[#181230] border border-violet-500/50 space-y-2.5">
           <div class="flex items-center justify-between">
             <h3 class="font-display font-extrabold text-sm text-amber-300">👑 Unlock 1-Day VIP Trial via Unity Ad</h3>
-            <span class="px-2 py-0.5 rounded bg-violet-500/30 text-violet-200 text-[10px] font-mono font-bold">${p.referralCode}</span>
+            <span class="px-2 py-0.5 rounded bg-violet-500/30 text-violet-200 text-[10px] font-bold">🎁 1-DAY VIP</span>
           </div>
           <p class="text-[11px] text-slate-300 leading-relaxed">Watch a verified Unity Rewarded Ad (<span class="font-mono text-cyan-300">${escapeHtml(CONSTANTS.UNITY_REWARDED_PLACEMENT)}</span>) in the Android APK to unlock a 1-Day VIP Pro Trial, or invite fellow creators!</p>
           <div class="flex flex-wrap gap-2">
@@ -2203,7 +2272,7 @@
               { title: 'Bulk Creator', sub: p.isVip ? '5x Batch Generator' : '5x Batch Preview', icon: '📚', fn: "openAiTool('BULK')" },
               { title: 'Auto-Publisher', sub: '1-Click 6 Channels', icon: '📤', fn: "openOverlay('crossPoster')" },
               { title: 'SEO & Tags', sub: 'Algorithm booster', icon: '📈', fn: "openAiTool('SEO_TAGS')" },
-              { title: 'Affiliate Hub', sub: `Tag ${CONSTANTS.AFFILIATE_TAG}`, icon: '🪙', fn: "openOverlay('affiliateHub')" }
+              { title: 'Mega Mall', sub: 'Up to 87% OFF Deals', icon: '🛍️', fn: "openMegaShoppingMallModal()" }
             ].map(t => `
               <button onclick="${t.fn}" class="app-card hover:border-cyan-400/70 rounded-xl p-3 flex items-center gap-2.5 text-left transition">
                 <span class="w-9 h-9 rounded-full bg-slate-800/90 flex items-center justify-center text-base shrink-0">${t.icon}</span>
@@ -2371,7 +2440,7 @@
             ['Ad Experience', 'Ads & Interstitials', '100% Ad-Free 🚫'],
             ['Output Watermark', 'Watermarked', '100% Clean HD'],
             ['Gemini Creator AI', 'Limited', 'Full 24/7 Access 🤖'],
-            [`Affiliate Hub (Tag ${CONSTANTS.AFFILIATE_TAG})`, 'Standard', 'Full Auto-Caption ✅'],
+            ['Mega Deals & Smart Links', 'Standard', 'Full Auto-Caption ✅'],
             ['VIP Profile Badge', 'None', 'Gleaming Gold 👑']
           ].map(([f, fr, vp]) => `
             <div class="grid grid-cols-3 text-[11px] py-1.5 border-b border-slate-800/70 last:border-0 items-center">
@@ -3087,7 +3156,7 @@
               ['🔥 Daily Login Streak', `+${CONSTANTS.DAILY_STREAK_REWARD} 💎`, 'claimDailyStreak()'],
               ['🎬 Watch Rewarded Boost Video', `+${CONSTANTS.REWARDED_AD_PAYOUT} 💎 +15 🪙`, 'watchRewardedBoost()'],
               ['📺 Watch Viral Reels Feed', `+${CONSTANTS.REEL_WATCH_DIAMONDS} 💎 +${CONSTANTS.REEL_WATCH_COINS} 🪙`, "openOverlay('reelsHub')"],
-              ['🛍️ Shopsy Mega Mall Order', `+${CONSTANTS.SHOPSY_ORDER_DIAMONDS} 💎 +${CONSTANTS.SHOPSY_ORDER_COINS} 🪙`, "openOverlay('shopsyMall')"],
+              ['🛍️ Mega Shopping Mall (Up to 87% OFF)', '+5 💎 / Store', 'openMegaShoppingMallModal()'],
               ['🤝 Share & Invite Friends', '+10 💎 +10 🪙', 'shareReferralLink()']
             ].map(([title, rew, act]) => `
               <button onclick="${act}" class="w-full p-2.5 rounded-xl app-elevated hover:border-cyan-400 flex items-center justify-between text-xs font-bold transition">
@@ -3243,16 +3312,16 @@
     }
 
     // -------------------------------------------------------------------------
-    // OVERLAY 4: SHOPSY MEGA MALL (75% OFF + EARNKARO ID 5665937)
+    // OVERLAY 4: SHOPSY MEGA MALL
     // -------------------------------------------------------------------------
     function renderShopsyMallOverlay() {
       const cats = ['All', 'Ethnic Fashion', 'Footwear', 'Audio & Tech', 'Smart Gadgets', 'Creator Gear', 'Home & Kitchen'];
       const items = SHOPSY_MEGA_CATALOG.filter(x => state.shopsyCat === 'All' || x.category === state.shopsyCat);
       return `
-        ${overlayHeader('🛍️ Shopsy Mega Mall — 75% OFF', `Verified Affiliate Deals • Tag: ${CONSTANTS.AFFILIATE_TAG}`)}
+        ${overlayHeader('🛍️ Shopsy Mega Mall — 70-80% OFF', 'Verified Partner Deals • Instant Rewards')}
         <div class="p-3.5 space-y-3.5">
           <div class="rounded-2xl p-3.5 bg-violet-900/40 border border-violet-400/60 text-xs font-bold text-violet-100 leading-relaxed">
-            🛍️ Shopsy 75% OFF Mega Mall! 💎 आर्डर लॉग करने पर पाएँ: +${CONSTANTS.SHOPSY_ORDER_DIAMONDS} डायमंड और +${CONSTANTS.SHOPSY_ORDER_COINS} कॉइन्स (Affiliate ID: ${CONSTANTS.AFFILIATE_TAG})
+            🛍️ Shopsy 70-80% OFF Mega Mall! 💎 आर्डर लॉग करने पर पाएँ: +${CONSTANTS.SHOPSY_ORDER_DIAMONDS} डायमंड और +${CONSTANTS.SHOPSY_ORDER_COINS} कॉइन्स
           </div>
 
           <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
@@ -3298,7 +3367,7 @@
       );
       const ast = state.affiliateStats || { clicks: 0, shares: 0, ordersLogged: 0, estimatedCommissionRupees: 0 };
       return `
-        ${overlayHeader('🏷️ Affiliate Hub & Rewards', `EarnKaro Tag: ${CONSTANTS.AFFILIATE_TAG} • Bitli Fallback Active`)}
+        ${overlayHeader('🏷️ Affiliate Hub & Rewards', 'Multi-Store Smart Deal Links Active')}
         <div class="p-3.5 space-y-3.5">
           <!-- Live Affiliate Tracking Metrics -->
           <div class="grid grid-cols-3 gap-2 text-center">
@@ -3319,11 +3388,11 @@
           <!-- Personal Affiliate Link Config -->
           <div class="rounded-2xl p-3.5 app-card border-amber-400/50 space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-extrabold text-amber-300">🔗 Your Affiliate Link (Master ID: ${CONSTANTS.AFFILIATE_TAG})</span>
-              <a href="${CONSTANTS.PERMANENT_OWNER_AFFILIATE_LINK}" target="_blank" rel="noopener" onclick="trackAffiliateClick()" class="text-[11px] font-bold text-cyan-400 underline">Open Bitli ↗</a>
+              <span class="text-xs font-extrabold text-amber-300">🔗 Your Personal Deal Link</span>
+              <a href="${CONSTANTS.PERMANENT_OWNER_AFFILIATE_LINK}" target="_blank" rel="noopener" onclick="trackAffiliateClick()" class="text-[11px] font-bold text-cyan-400 underline">Open Shopsy Deals ↗</a>
             </div>
             <div class="flex gap-2">
-              <input id="aff-personal-input" type="url" value="${escapeHtml(state.profile.personalAffiliateLink)}" placeholder="${CONSTANTS.PERMANENT_OWNER_AFFILIATE_LINK}" class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
+              <input id="aff-personal-input" type="url" value="${escapeHtml(state.profile.personalAffiliateLink)}" placeholder="https://your-custom-deal-link..." class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
               <button onclick="savePersonalAffiliateLink()" class="px-3 py-2 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-xs">Save</button>
             </div>
           </div>
@@ -3505,7 +3574,7 @@
             </label>
             <input type="text" value="${escapeHtml(cp.title)}" oninput="updateCrossPosterField('title', this.value)" placeholder="Viral Video Title..." class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
             <input type="text" value="${escapeHtml(cp.tags)}" oninput="updateCrossPosterField('tags', this.value)" placeholder="#ViralReels #Trending #Shorts" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-cyan-300" />
-            <textarea rows="3" oninput="updateCrossPosterField('desc', this.value)" placeholder="Description (Affiliate link ${CONSTANTS.PERMANENT_OWNER_AFFILIATE_LINK} auto-appended)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">${escapeHtml(cp.desc)}</textarea>
+            <textarea rows="3" oninput="updateCrossPosterField('desc', this.value)" placeholder="Description (Verified Deal Link auto-appended)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">${escapeHtml(cp.desc)}</textarea>
             <button onclick="broadcastMultiPlatform()" class="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white font-extrabold text-sm">🚀 Broadcast Everywhere (+10 🪙)</button>
           </div>
         </div>
@@ -3663,7 +3732,7 @@
           <div class="rounded-2xl p-4 app-card space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-xs font-extrabold text-amber-300">⚡ Own Session Quick Controls</span>
-              <span class="text-[10.5px] text-emerald-300">Affiliate Tag: ${escapeHtml(CONSTANTS.AFFILIATE_TAG)}</span>
+              <span class="text-[10.5px] text-emerald-300">Partner Tracking Active</span>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <button onclick="creditRewards(50, 250, 'Owner Admin Grant', 'Bonus Credited by Admin', 'ADMIN');showToast('Credited +50 💎 +250 🪙','success')" class="py-2 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs">+50 💎 & +250 🪙</button>
@@ -5754,7 +5823,7 @@
         s.aiSource = res.source || 'LIVE_GEMINI';
         s.title = res.data.title || topic;
         s.voiceoverText = res.data.voiceoverText || res.data.script || scenes.map(sc => sc.caption).join(' ');
-        s.script = `${res.data.script || scenes.map((sc, i) => `[${sc.timeRange || `${i*3}-${(i+1)*3}s`}] ${sc.caption}`).join('\n')}\n\n🛍️ Shop Deals (ID ${CONSTANTS.AFFILIATE_TAG}): ${CONSTANTS.PERMANENT_OWNER_AFFILIATE_LINK}`;
+        s.script = `${res.data.script || scenes.map((sc, i) => `[${sc.timeRange || `${i*3}-${(i+1)*3}s`}] ${sc.caption}`).join('\n')}\n\n🛍️ Shop Deals: ${CONSTANTS.PERMANENT_OWNER_AFFILIATE_LINK}`;
         s.hashtags = res.data.hashtags || '#ViralReels #TrendingShorts #ViralBoostAI';
         s.scenes = scenes;
 
@@ -6651,6 +6720,108 @@
       `);
     }
 
+    function getTodayDateKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function isMegaStoreClaimedToday(storeId) {
+      const claim = state.megaMallClaims?.[storeId];
+      return Boolean(claim && claim.date === getTodayDateKey());
+    }
+
+    function renderMegaShoppingMallModalHtml() {
+      const claimedCount = MEGA_MALL_STORES.filter(st => isMegaStoreClaimedToday(st.id)).length;
+      return `
+        <div class="mall-pop-in space-y-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 text-slate-950 text-[10px] font-extrabold tracking-wide shadow">
+                🔥 MEGA SALE • UP TO 87% OFF
+              </span>
+              <h3 class="font-display font-extrabold text-lg text-white mt-1.5 leading-tight">🛍️ Mega Shopping Deals</h3>
+              <p class="text-[11px] text-slate-300 mt-0.5">Tap any store to open live offers &amp; earn <strong class="text-sky-300">+5 💎</strong> once per store daily (${claimedCount}/${MEGA_MALL_STORES.length} claimed today)</p>
+            </div>
+            <button onclick="closeModal()" aria-label="Close Mega Shopping Mall" class="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-bold text-sm flex items-center justify-center shrink-0">✕</button>
+          </div>
+
+          <div class="space-y-2.5">
+            ${MEGA_MALL_STORES.map(st => {
+              const claimed = isMegaStoreClaimedToday(st.id);
+              return `
+                <div class="rounded-2xl p-3.5 bg-gradient-to-br ${st.cardGradient} border shadow-lg transition">
+                  <div class="flex items-start justify-between gap-2.5">
+                    <div class="flex items-start gap-2.5 min-w-0">
+                      <div class="w-11 h-11 rounded-xl bg-slate-950/70 border border-white/15 flex items-center justify-center text-2xl shrink-0">${st.icon}</div>
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <span class="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold ${st.badgeStyle}">${st.badge}</span>
+                          <span class="px-2 py-0.5 rounded-full text-[9.5px] font-bold ${claimed ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'bg-sky-500/20 text-sky-300 border border-sky-400/40'}">
+                            ${claimed ? '✓ Claimed Today' : '+5 💎 Ready'}
+                          </span>
+                        </div>
+                        <h4 class="font-display font-extrabold text-sm text-white mt-1 truncate">${st.name}</h4>
+                        <p class="text-[11px] text-slate-300 leading-snug">${st.subtitle}</p>
+                      </div>
+                    </div>
+                  </div>
+                  <button onclick="shopMegaStore('${st.id}', true)" class="mt-3 w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r ${st.btnStyle} font-extrabold text-xs shadow-md hover:brightness-110 active:scale-[0.98] transition flex items-center justify-center gap-1.5">
+                    ${claimed ? `Shop ${st.platform} Again ↗` : `Shop Now (+5 💎)`}
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="pt-1 flex items-center justify-between gap-2 text-[11px]">
+            <button onclick="closeModal(); openOverlay('affiliateHub')" class="text-cyan-300 font-bold hover:underline">🏷️ Smart Link Tagger &amp; Catalog →</button>
+            <button onclick="closeModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-bold">Close</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function openMegaShoppingMallModal() {
+      openModal(renderMegaShoppingMallModalHtml());
+    }
+
+    function shopMegaStore(storeId, fromModal = false) {
+      const store = MEGA_MALL_STORES.find(x => x.id === storeId);
+      if (!store) return;
+      const targetUrl = typeof store.getUrl === 'function' ? store.getUrl() : CONSTANTS.PERMANENT_OWNER_AFFILIATE_LINK;
+      const todayKey = getTodayDateKey();
+      const alreadyClaimed = isMegaStoreClaimedToday(store.id);
+
+      window.open(targetUrl, '_blank', 'noopener');
+      state.affiliateStats.clicks = (state.affiliateStats.clicks || 0) + 1;
+
+      if (!alreadyClaimed) {
+        if (!state.megaMallClaims || typeof state.megaMallClaims !== 'object') state.megaMallClaims = {};
+        const prevCount = Number(state.megaMallClaims[store.id]?.count || 0);
+        state.megaMallClaims[store.id] = { date: todayKey, claimedAt: Date.now(), count: prevCount + 1 };
+        creditRewards(5, 0, `${store.name} Deal Bonus`, `${store.badge} Store Visit`, 'MEGA_MALL');
+        if (window.ViralBoostFirebase && window.ViralBoostFirebase.currentUser) {
+          window.ViralBoostFirebase.recordAffiliateOrder({
+            productId: `MALL_${store.id.toUpperCase()}_${todayKey}`,
+            productTitle: `${store.name} (${store.badge})`,
+            platform: store.platform,
+            priceRupees: 0,
+            diamondsRewarded: 5
+          });
+        }
+        showToast(`🎉 Opening ${store.name}! +5 💎 Credited to Wallet!`, 'success');
+      } else {
+        saveState();
+        showToast(`🛍️ Opening ${store.name} (${store.badge})! Daily +5 💎 already claimed today.`, 'info');
+      }
+
+      if (fromModal) {
+        const card = document.getElementById('modal-card');
+        if (card) card.innerHTML = renderMegaShoppingMallModalHtml();
+      }
+      if (!activeOverlay) renderApp();
+    }
+
     function openShopsyOrderModal(title, price) {
       openModal(`
         <div class="space-y-3">
@@ -6670,7 +6841,7 @@
       const name = (document.getElementById('ord-name')?.value || '').trim() || state.profile.username;
       state.affiliateStats.ordersLogged = (state.affiliateStats.ordersLogged || 0) + 1;
       state.affiliateStats.clicks = (state.affiliateStats.clicks || 0) + 1;
-      creditRewards(CONSTANTS.SHOPSY_ORDER_DIAMONDS, CONSTANTS.SHOPSY_ORDER_COINS, `Shopsy Order: ${title}`, `Customer: ${name} • Tag ${CONSTANTS.AFFILIATE_TAG}`, 'SHOPSY');
+      creditRewards(CONSTANTS.SHOPSY_ORDER_DIAMONDS, CONSTANTS.SHOPSY_ORDER_COINS, `Shopsy Order: ${title}`, `Customer: ${name} • Verified Partner`, 'SHOPSY');
       if (window.ViralBoostFirebase && window.ViralBoostFirebase.currentUser) {
         window.ViralBoostFirebase.recordAffiliateOrder({
           productId: 'SHOPSY_EXPRESS_' + Date.now(),
@@ -6723,15 +6894,15 @@
       state.affiliateLastConvertedUrl = buildTaggedAffiliateUrl(raw, null);
       saveState();
       renderOverlay();
-      showToast(`🔗 Converted with Affiliate ID ${CONSTANTS.AFFILIATE_TAG}!`, 'success');
+      showToast('🔗 Smart Deal Link Ready with Partner Tracking!', 'success');
     }
 
     function shareTaggedLink(copyKey) {
       const entry = COPY_REGISTRY[copyKey];
       const url = entry?.text || state.affiliateLastConvertedUrl || CONSTANTS.PERMANENT_OWNER_AFFILIATE_LINK;
       state.affiliateStats.shares = (state.affiliateStats.shares || 0) + 1;
-      creditRewards(0, CONSTANTS.AFFILIATE_SHARE_COINS, 'Shared Tagged Affiliate URL', url, 'AFFILIATE');
-      shareContent('ViralBoost Deal Alert 🔥', `Check out this trending deal (Tag ${CONSTANTS.AFFILIATE_TAG}): ${url}`, url);
+      creditRewards(0, CONSTANTS.AFFILIATE_SHARE_COINS, 'Shared Verified Deal URL', url, 'AFFILIATE');
+      shareContent('ViralBoost Deal Alert 🔥', `Check out this trending deal: ${url}`, url);
     }
 
     function savePersonalAffiliateLink() {
@@ -6745,7 +6916,7 @@
       const pr = AFFILIATE_PRODUCTS.find(x => x.id === id);
       const link = buildTaggedAffiliateUrl('', pr);
       state.affiliateStats.shares = (state.affiliateStats.shares || 0) + 1;
-      const msg = `🔥 Deal Alert: ${pr.title}\n💰 Only ₹${pr.price} (${pr.off}% OFF! MRP ₹${pr.mrp})\n🛍️ Order on ${pr.platform}: ${link}\n\nShared via ViralBoost AI (Tag ${CONSTANTS.AFFILIATE_TAG})`;
+      const msg = `🔥 Deal Alert: ${pr.title}\n💰 Only ₹${pr.price} (${pr.off}% OFF! MRP ₹${pr.mrp})\n🛍️ Order on ${pr.platform}: ${link}\n\nShared via ViralBoost AI`;
       creditRewards(0, CONSTANTS.AFFILIATE_SHARE_COINS, `Shared Affiliate Deal: ${pr.title}`, pr.platform, 'AFFILIATE');
       shareContent(pr.title, msg, link);
     }
