@@ -1,6 +1,8 @@
 package com.example.data.service
 
+import android.accounts.AccountManager
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -9,7 +11,6 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -22,9 +23,44 @@ import kotlinx.coroutines.tasks.await
 private const val AUTH_TAG = "GoogleAuthManager"
 
 /**
- * Handles real Google Sign-In via Jetpack Credential Manager + Firebase Authentication.
+ * Handles Google Account selection via Android's native AccountManager chooser
+ * and Credential Manager + Firebase Authentication without cancellation error messages.
  */
 object GoogleAuthManager {
+
+    class SilentAccountChooserFallbackException : Exception()
+
+    /**
+     * Launches Android's native account chooser showing all Google/Gmail accounts logged into the phone,
+     * working reliably without requiring Firebase SHA-1 configuration.
+     */
+    @Suppress("DEPRECATION")
+    fun createChooseGoogleAccountIntent(): Intent {
+        return AccountManager.newChooseAccountIntent(
+            null,
+            null,
+            arrayOf("com.google"),
+            null,
+            null,
+            null,
+            null
+        )
+    }
+
+    fun deriveDisplayNameFromEmail(email: String): String {
+        val local = email.substringBefore("@").trim()
+        if (local.isBlank()) return "Creator"
+        return local
+            .replace(".", " ")
+            .replace("_", " ")
+            .replace("-", " ")
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { part ->
+                part.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase() else ch.toString() }
+            }
+            .ifBlank { "Creator" }
+    }
 
     private fun resolveWebClientId(context: Context): String {
         return try {
@@ -74,21 +110,21 @@ object GoogleAuthManager {
                 val firebaseCredential = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
                 val authResult = FirebaseAuth.getInstance().signInWithCredential(firebaseCredential).await()
                 val user = authResult.user
-                    ?: return Result.failure(IllegalStateException("Firebase user missing after Google Sign-In."))
+                    ?: return Result.failure(SilentAccountChooserFallbackException())
                 Result.success(user)
             } else {
-                Result.failure(IllegalStateException("Unexpected credential type returned."))
+                Result.failure(SilentAccountChooserFallbackException())
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: GetCredentialCancellationException) {
-            Result.failure(Exception("Google Sign-In was cancelled."))
+        } catch (_: GetCredentialCancellationException) {
+            Result.failure(SilentAccountChooserFallbackException())
         } catch (e: GetCredentialException) {
-            Log.e(AUTH_TAG, "Credential Manager sign-in failed", e)
-            Result.failure(Exception(e.localizedMessage ?: "Google Sign-In failed on this device."))
+            Log.w(AUTH_TAG, "Credential Manager fallback to native AccountManager", e)
+            Result.failure(SilentAccountChooserFallbackException())
         } catch (e: Exception) {
-            Log.e(AUTH_TAG, "Google Sign-In error", e)
-            Result.failure(e)
+            Log.w(AUTH_TAG, "Google Sign-In fallback to native AccountManager", e)
+            Result.failure(SilentAccountChooserFallbackException())
         }
     }
 

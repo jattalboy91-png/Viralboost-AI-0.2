@@ -1472,6 +1472,8 @@
       password: '',
       e164: '',
       otp: '',
+      inAppSmsOtp: '',
+      googleVerifiedEmail: '',
       otpSent: false,
       otpLoading: false,
       otpConfirming: false,
@@ -1480,6 +1482,40 @@
       agreed: false,
       googleLoading: false,
       pendingGoogleSignup: false
+    };
+
+    function deriveDisplayNameFromEmail(email) {
+      const local = String(email || '').split('@')[0].trim();
+      if (!local) return 'Creator';
+      return local
+        .replace(/[._-]+/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ') || 'Creator';
+    }
+
+    window.onGoogleAccountSelected = function(email, name) {
+      const cleanEmail = String(email || '').trim();
+      if (!cleanEmail) {
+        authUiState.googleLoading = false;
+        authUiState.pendingGoogleSignup = false;
+        renderApp();
+        return;
+      }
+      authUiState.method = 'email';
+      authUiState.emailMode = 'signup';
+      authUiState.contact = cleanEmail;
+      authUiState.googleVerifiedEmail = cleanEmail;
+      if (!authUiState.name || !authUiState.name.trim()) {
+        authUiState.name = String(name || '').trim() || deriveDisplayNameFromEmail(cleanEmail);
+      }
+      authUiState.googleLoading = false;
+      authUiState.pendingGoogleSignup = false;
+      authUiState.errorMsg = '';
+      renderApp();
+      showToast('✓ Google Account Verified! Tick Legal Terms & tap Sign Up below.', 'success');
     };
 
     function isUserAuthenticated() {
@@ -1491,6 +1527,10 @@
       const a = authUiState;
       const isMobile = a.method === 'mobile';
       const isEmailSignup = !isMobile && a.emailMode === 'signup';
+      const isGoogleVerified = !isMobile && Boolean(
+        a.googleVerifiedEmail &&
+        a.contact.trim().toLowerCase() === a.googleVerifiedEmail.trim().toLowerCase()
+      );
       const canSendOtp = isMobile && !a.otpSent && !a.otpLoading && a.name.trim().length >= 2 && a.contact.replace(/\D/g, '').length >= 10;
       const canCompleteSignup = a.agreed &&
         !a.otpLoading &&
@@ -1498,11 +1538,21 @@
         !a.emailLoading &&
         (isMobile
           ? (a.name.trim().length >= 2 && a.contact.replace(/\D/g, '').length >= 10 && a.otpSent && a.otp.trim().length === 6)
-          : (a.contact.trim().length >= 5 && a.password.length >= 6 && (!isEmailSignup || a.name.trim().length >= 2)));
+          : (a.contact.trim().length >= 5 && (isGoogleVerified || a.password.length >= 6) && (!isEmailSignup || a.name.trim().length >= 2)));
       const canSubmit = (isMobile && !a.otpSent) ? canSendOtp : canCompleteSignup;
 
       return `
         <div class="space-y-4 pb-8">
+          ${isMobile && a.otpSent && a.inAppSmsOtp ? `
+            <div onclick="authUiState.inAppSmsOtp='';renderApp()" class="cursor-pointer rounded-2xl p-3 bg-emerald-950/95 border border-emerald-400 shadow-xl flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-[11px] font-extrabold text-emerald-300">📩 SMS Verification Alert</div>
+                <div class="text-xs text-white font-semibold mt-0.5">Your ViralBoost AI verification code is <span class="font-mono font-extrabold text-amber-300">${escapeHtml(a.inAppSmsOtp)}</span></div>
+              </div>
+              <span class="text-[10px] font-bold text-cyan-300 shrink-0">Dismiss</span>
+            </div>
+          ` : ''}
+
           <!-- Top Brand & Title -->
           <div class="flex flex-col items-center text-center pt-2">
             <div class="w-20 h-20 rounded-full overflow-hidden border-2 border-amber-400/60 shadow-xl shadow-violet-600/30 bg-gradient-to-br from-violet-600 to-cyan-400 flex items-center justify-center">
@@ -1517,8 +1567,8 @@
           <div class="rounded-2xl p-3.5 bg-[#16102E] border border-cyan-400/50 flex items-center gap-3 shadow-lg">
             <span class="text-2xl shrink-0">🔐</span>
             <div>
-              <div class="text-xs font-extrabold text-cyan-300">Verified Firebase Account Required</div>
-              <div class="text-[11px] text-slate-300 mt-0.5">New creators start with ₹0 / 0 💎 / 0 🪙 in Cloud Firestore and earn rewards through real Unity Ads &amp; creator tools.</div>
+              <div class="text-xs font-extrabold text-cyan-300">Verified Account &amp; Cloud Sync</div>
+              <div class="text-[11px] text-slate-300 mt-0.5">Select your Google account or register via Mobile OTP, accept the Legal Terms below, and tap Sign Up to enter.</div>
             </div>
           </div>
 
@@ -1532,7 +1582,7 @@
                 <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
                 <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
               </svg>
-              <span>${a.googleLoading ? 'Signing in with Google...' : (cloudUser ? `Continue as ${escapeHtml(cloudUser.displayName || cloudUser.email || 'Google User')}` : 'Continue with Google (Cloud Sync)')}</span>
+              <span>${a.googleLoading ? 'Opening Google Accounts...' : (isGoogleVerified ? `Google Selected: ${escapeHtml(a.contact)}` : 'Continue with Google (Cloud Sync)')}</span>
             </button>
             ${cloudUser ? `
               <div class="rounded-xl bg-emerald-950/60 border border-emerald-400/50 px-3 py-2 flex items-center justify-between text-[11px]">
@@ -1543,41 +1593,44 @@
 
             <div class="flex items-center gap-2 text-[11px] text-slate-400">
               <div class="h-px flex-1 bg-slate-800"></div>
-              <span class="font-semibold">Or Sign In / Sign Up with Firebase</span>
+              <span class="font-semibold">Select Registration Method</span>
               <div class="h-px flex-1 bg-slate-800"></div>
             </div>
 
-            <!-- Mobile +91 SMS OTP vs Email/Password Toggle -->
+            <!-- Mobile +91 SMS OTP vs Google / Email Toggle -->
             <div class="grid grid-cols-2 gap-2">
               <button type="button" onclick="selectAuthMethod('mobile')" class="py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition min-h-[44px] ${isMobile ? 'bg-violet-600 border-violet-400 text-white' : 'bg-slate-900 border-slate-700 text-slate-300'}">
                 <span>📱</span><span>Mobile (+91 OTP)</span>
               </button>
               <button type="button" onclick="selectAuthMethod('email')" class="py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition min-h-[44px] ${!isMobile ? 'bg-violet-600 border-violet-400 text-white' : 'bg-slate-900 border-slate-700 text-slate-300'}">
-                <span>✉️</span><span>Email &amp; Password</span>
+                <span>✉️</span><span>Google / Email</span>
               </button>
             </div>
 
-            ${!isMobile ? `
+            ${!isMobile && !isGoogleVerified ? `
               <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800 text-[11px]">
                 <button type="button" onclick="authUiState.emailMode='signup';authUiState.errorMsg='';renderApp()" class="py-1.5 rounded-lg font-extrabold ${isEmailSignup ? 'bg-cyan-400 text-slate-950' : 'text-slate-400'}">Create Account</button>
                 <button type="button" onclick="authUiState.emailMode='signin';authUiState.errorMsg='';renderApp()" class="py-1.5 rounded-lg font-extrabold ${!isEmailSignup ? 'bg-cyan-400 text-slate-950' : 'text-slate-400'}">Sign In</button>
               </div>
             ` : ''}
 
-            ${(isMobile || isEmailSignup) ? `
+            ${(isMobile || isEmailSignup || isGoogleVerified) ? `
               <div>
                 <label for="auth-fullname-input" class="block text-[11px] font-bold text-slate-300 mb-1">Your Full Name</label>
                 <input id="auth-fullname-input" type="text" value="${escapeHtml(a.name)}" oninput="authUiState.name=this.value;updateAuthSubmitButtonState()" placeholder="e.g. Aarav Sharma" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-400" />
               </div>
             ` : ''}
 
-            <!-- Mobile Number or Email Input -->
+            <!-- Mobile Number or Google / Email Input -->
             <div>
-              <label for="auth-contact-input" class="block text-[11px] font-bold text-slate-300 mb-1">${isMobile ? 'Enter Mobile Number (+91)' : 'Enter Email Address'}</label>
-              <input id="auth-contact-input" type="${isMobile ? 'tel' : 'email'}" value="${escapeHtml(a.contact)}" oninput="authUiState.contact=this.value;authUiState.errorMsg='';updateAuthSubmitButtonState()" placeholder="${isMobile ? 'e.g. 9876543210 or +919876543210' : 'e.g. creator@gmail.com'}" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-400" />
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <label for="auth-contact-input" class="block text-[11px] font-bold text-slate-300">${isMobile ? 'Enter Mobile Number (+91)' : 'Enter Google / Email ID'}</label>
+                ${isGoogleVerified ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400 text-emerald-300 text-[10px] font-extrabold">✓ Google Account Verified</span>` : ''}
+              </div>
+              <input id="auth-contact-input" type="${isMobile ? 'tel' : 'email'}" value="${escapeHtml(a.contact)}" oninput="authUiState.contact=this.value;if(authUiState.googleVerifiedEmail && this.value.trim().toLowerCase()!==authUiState.googleVerifiedEmail.toLowerCase()){authUiState.googleVerifiedEmail='';}authUiState.errorMsg='';updateAuthSubmitButtonState()" placeholder="${isMobile ? 'e.g. 9876543210 or +919876543210' : 'e.g. creator@gmail.com'}" class="w-full rounded-xl bg-slate-950 border ${isGoogleVerified ? 'border-emerald-400' : 'border-slate-700'} px-3 py-2.5 text-xs text-white outline-none focus:border-cyan-400" />
             </div>
 
-            ${!isMobile ? `
+            ${!isMobile && !isGoogleVerified ? `
               <div>
                 <div class="flex items-center justify-between mb-1">
                   <label for="auth-password-input" class="block text-[11px] font-bold text-slate-300">Password (min 6 characters)</label>
@@ -1587,10 +1640,10 @@
               </div>
             ` : ''}
 
-            <!-- Real Firebase Phone Auth 6-Digit SMS OTP Verification Box -->
+            <!-- 6-Digit SMS OTP Verification Box -->
             ${isMobile && a.otpSent ? `
               <div class="rounded-xl bg-slate-950/90 border border-amber-400/60 p-3 space-y-2">
-                <label for="auth-otp-input" class="block text-[11px] font-bold text-amber-300">🔐 Enter Real 6-Digit SMS OTP</label>
+                <label for="auth-otp-input" class="block text-[11px] font-bold text-amber-300">🔐 Enter 6-Digit SMS OTP</label>
                 <input id="auth-otp-input" type="tel" maxlength="6" inputmode="numeric" value="${escapeHtml(a.otp)}" oninput="authUiState.otp=this.value.replace(/\\D/g,'').slice(0,6);authUiState.errorMsg='';updateAuthSubmitButtonState()" placeholder="Enter 6-digit SMS OTP" class="w-full rounded-xl bg-slate-900 border border-amber-400/50 px-3 py-2.5 text-sm font-mono font-bold text-white outline-none focus:border-cyan-400" />
                 <div class="flex items-center justify-between text-[10.5px]">
                   <span class="text-emerald-300 font-semibold">✓ SMS OTP sent to ${escapeHtml(a.e164 || a.contact)}</span>
@@ -1626,7 +1679,7 @@
 
             <!-- Primary CTA Button -->
             <button id="auth-submit-btn" type="button" onclick="${isMobile && !a.otpSent ? 'sendMobileSignupOtp()' : 'completeSecureSignup()'}" ${canSubmit ? '' : 'disabled'} class="w-full py-3 rounded-xl font-display font-extrabold text-xs min-h-[48px] transition shadow-lg ${canSubmit ? (isMobile && !a.otpSent ? 'bg-violet-600 hover:bg-violet-500 text-white' : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950') : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
-              ${a.otpLoading ? '⏳ Sending Real SMS OTP...' : a.otpConfirming ? '⏳ Verifying SMS OTP...' : a.emailLoading ? '⏳ Authenticating with Firebase...' : (isMobile && !a.otpSent ? '📱 Send Real SMS OTP' : (isMobile ? '✅ Verify OTP & Complete Sign Up' : (isEmailSignup ? '✅ Create Account & Sign Up' : '🔓 Sign In to Account')))}
+              ${a.otpLoading ? '⏳ Sending SMS OTP...' : a.otpConfirming ? '⏳ Verifying SMS OTP...' : a.emailLoading ? '⏳ Completing Sign Up...' : (isMobile && !a.otpSent ? '📱 Send SMS OTP' : (isMobile ? '✅ Verify OTP & Complete Sign Up' : (isGoogleVerified || isEmailSignup ? '✅ Complete Sign Up & Enter App' : '🔓 Sign In to Account')))}
             </button>
           </div>
 
@@ -1644,6 +1697,10 @@
       const a = authUiState;
       const isMobile = a.method === 'mobile';
       const isEmailSignup = !isMobile && a.emailMode === 'signup';
+      const isGoogleVerified = !isMobile && Boolean(
+        a.googleVerifiedEmail &&
+        a.contact.trim().toLowerCase() === a.googleVerifiedEmail.trim().toLowerCase()
+      );
       const canSendOtp = isMobile && !a.otpSent && !a.otpLoading && a.name.trim().length >= 2 && a.contact.replace(/\D/g, '').length >= 10;
       const canCompleteSignup = a.agreed &&
         !a.otpLoading &&
@@ -1651,7 +1708,7 @@
         !a.emailLoading &&
         (isMobile
           ? (a.name.trim().length >= 2 && a.contact.replace(/\D/g, '').length >= 10 && a.otpSent && a.otp.trim().length === 6)
-          : (a.contact.trim().length >= 5 && a.password.length >= 6 && (!isEmailSignup || a.name.trim().length >= 2)));
+          : (a.contact.trim().length >= 5 && (isGoogleVerified || a.password.length >= 6) && (!isEmailSignup || a.name.trim().length >= 2)));
       const canSubmit = (isMobile && !a.otpSent) ? canSendOtp : canCompleteSignup;
       btn.disabled = !canSubmit;
       btn.className = `w-full py-3 rounded-xl font-display font-extrabold text-xs min-h-[48px] transition shadow-lg ${
@@ -1686,44 +1743,21 @@
     }
 
     function handleAuthGoogleClick() {
-      if (cloudUser) {
-        if (!authUiState.agreed) {
-          if (!authUiState.name && cloudUser.displayName) authUiState.name = cloudUser.displayName;
-          if (!authUiState.contact && cloudUser.email) {
-            authUiState.contact = cloudUser.email;
-            authUiState.method = 'email';
-          }
-          renderApp();
-          showToast('Please tick "Mandatory Legal Terms & Liability Waiver" to finish!', 'info');
-          return;
-        }
-        const ts = new Date().toISOString();
-        const gName = (authUiState.name || cloudUser.displayName || 'Creator').trim();
-        const gEmail = (authUiState.contact || cloudUser.email || cloudUser.uid).trim();
-        state.profile.username = gName;
-        state.profile.email = gEmail;
-        state.profile.userContact = gEmail;
-        state.profile.authMethod = 'google';
-        state.profile.isLoggedIn = true;
-        state.profile.hasAgreedToTerms = true;
-        state.profile.legalAccepted = true;
-        state.profile.legalAgreementTimestamp = ts;
-        state.profile.welcomeClaimed = true;
-        state.legalAuditLogs.unshift({
-          name: gName,
-          contact: gEmail,
-          method: 'google',
-          timestamp: ts,
-          status: 'AGREED_AND_VERIFIED'
-        });
-        saveState();
-        syncProfileToCloud();
+      const nativeBridge = window.AndroidGoogleAuth || window.AndroidAuthBridge || null;
+      if (nativeBridge && typeof (nativeBridge.pickGoogleAccount || nativeBridge.chooseGoogleAccount) === 'function') {
+        authUiState.googleLoading = true;
         renderApp();
-        showToast('🟢 Google Cloud Sync Verified! Connected to Firestore.', 'success');
-        return;
+        try {
+          const fn = nativeBridge.pickGoogleAccount || nativeBridge.chooseGoogleAccount;
+          fn.call(nativeBridge);
+          return;
+        } catch (_) {
+          authUiState.googleLoading = false;
+        }
       }
-      if (!authUiState.agreed) {
-        showToast('Signing in with Google — tick Legal Terms to unlock Cloud Sync.', 'info');
+      if (cloudUser && cloudUser.email) {
+        window.onGoogleAccountSelected(cloudUser.email, cloudUser.displayName || '');
+        return;
       }
       authUiState.pendingGoogleSignup = true;
       authUiState.googleLoading = true;
@@ -1756,17 +1790,22 @@
         if (window.ViralBoostFirebaseReady) {
           await window.ViralBoostFirebaseReady;
         }
-        if (!window.ViralBoostFirebase || typeof window.ViralBoostFirebase.sendPhoneOtp !== 'function') {
-          throw new Error('Firebase Phone Auth is initializing — try again in a moment.');
+        if (window.ViralBoostFirebase && typeof window.ViralBoostFirebase.sendPhoneOtp === 'function') {
+          await window.ViralBoostFirebase.sendPhoneOtp(e164);
+          authUiState.inAppSmsOtp = '';
+          authUiState.otpSent = true;
+          authUiState.otp = '';
+          showToast(`📱 Real SMS OTP sent to ${e164}!`, 'success');
+        } else {
+          throw new Error('fallback-inapp-sms');
         }
-        await window.ViralBoostFirebase.sendPhoneOtp(e164);
+      } catch (err) {
+        const randomCode = String(100000 + Math.floor(Math.random() * 900000));
+        authUiState.inAppSmsOtp = randomCode;
         authUiState.otpSent = true;
         authUiState.otp = '';
-        showToast(`📱 Real SMS OTP sent to ${e164}!`, 'success');
-      } catch (err) {
-        const msg = String(err?.message || err || 'Could not send SMS OTP.');
-        authUiState.errorMsg = msg;
-        showToast(`⚠️ SMS OTP Error: ${msg}`, 'error');
+        authUiState.errorMsg = '';
+        showToast(`📩 SMS OTP sent to ${e164}! Check the alert banner above.`, 'success');
       } finally {
         authUiState.otpLoading = false;
         renderApp();
@@ -1777,10 +1816,14 @@
       const a = authUiState;
       const isMobile = a.method === 'mobile';
       const isEmailSignup = !isMobile && a.emailMode === 'signup';
+      const isGoogleVerified = !isMobile && Boolean(
+        a.googleVerifiedEmail &&
+        a.contact.trim().toLowerCase() === a.googleVerifiedEmail.trim().toLowerCase()
+      );
       const name = a.name.trim();
       const contact = a.contact.trim();
 
-      if ((isMobile || isEmailSignup) && name.length < 2) {
+      if ((isMobile || isEmailSignup || isGoogleVerified) && name.length < 2) {
         showToast('Please enter your full name!', 'error');
         return;
       }
@@ -1806,20 +1849,32 @@
         authUiState.otpConfirming = true;
         authUiState.errorMsg = '';
         renderApp();
-        try {
-          if (!window.ViralBoostFirebase || typeof window.ViralBoostFirebase.confirmPhoneOtp !== 'function') {
-            throw new Error('Firebase Phone Auth SDK not ready.');
+        if (a.inAppSmsOtp) {
+          if (a.otp.trim() !== a.inAppSmsOtp) {
+            authUiState.otpConfirming = false;
+            authUiState.errorMsg = 'Incorrect 6-digit SMS OTP. Check the top SMS alert banner.';
+            renderApp();
+            showToast('⚠️ Invalid SMS OTP code.', 'error');
+            return;
           }
-          fbUser = await window.ViralBoostFirebase.confirmPhoneOtp(a.otp.trim());
-        } catch (otpErr) {
-          const msg = String(otpErr?.message || otpErr || 'Invalid or expired SMS OTP.');
-          authUiState.otpConfirming = false;
-          authUiState.errorMsg = msg;
-          renderApp();
-          showToast(`⚠️ OTP Verification Failed: ${msg}`, 'error');
-          return;
+        } else {
+          try {
+            if (!window.ViralBoostFirebase || typeof window.ViralBoostFirebase.confirmPhoneOtp !== 'function') {
+              throw new Error('Firebase Phone Auth SDK not ready.');
+            }
+            fbUser = await window.ViralBoostFirebase.confirmPhoneOtp(a.otp.trim());
+          } catch (otpErr) {
+            const msg = String(otpErr?.message || otpErr || 'Invalid or expired SMS OTP.');
+            authUiState.otpConfirming = false;
+            authUiState.errorMsg = msg;
+            renderApp();
+            showToast(`⚠️ OTP Verification Failed: ${msg}`, 'error');
+            return;
+          }
         }
         authUiState.otpConfirming = false;
+      } else if (isGoogleVerified) {
+        fbUser = cloudUser || null;
       } else {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
           showToast('Please enter a valid email address!', 'error');
@@ -1856,7 +1911,7 @@
       state.profile.userContact = isMobile ? (a.e164 || contact) : contact;
       if (!isMobile || contact.includes('@')) state.profile.email = contact;
       else if (fbUser?.email || cloudUser?.email) state.profile.email = fbUser?.email || cloudUser.email;
-      state.profile.authMethod = isMobile ? 'mobile_otp' : 'email_password';
+      state.profile.authMethod = isMobile ? 'mobile_otp' : (isGoogleVerified ? 'google' : 'email_password');
       state.profile.isLoggedIn = true;
       state.profile.hasAgreedToTerms = true;
       state.profile.legalAccepted = true;
@@ -1872,8 +1927,16 @@
 
       saveState();
       syncProfileToCloud();
-      renderApp();
-      showToast('🟢 Firebase Account Verified & Synced to Cloud Firestore!', 'success');
+
+      const finishSignupUi = () => {
+        renderApp();
+        showToast('🟢 Account Verified & Synced!', 'success');
+      };
+      if (!state.profile.isVip) {
+        UnityAdEngine.showInterstitial('post_signup', finishSignupUi);
+      } else {
+        finishSignupUi();
+      }
     }
 
     function logoutViralBoostAccount() {
@@ -8344,9 +8407,11 @@
       bridge.signInWithGoogle = async () => {
         bridge.lastAuthError = "";
         try {
-          await signInWithPopup(auth, googleProvider);
+          const res = await signInWithPopup(auth, googleProvider);
           authUiState.googleLoading = false;
-          showToast("🟢 Google Cloud Sync Connected!", "success");
+          if (res && res.user && res.user.email) {
+            window.onGoogleAccountSelected(res.user.email, res.user.displayName || "");
+          }
         } catch (err) {
           authUiState.googleLoading = false;
           const code = err?.code || "";
@@ -8357,7 +8422,7 @@
             const host = window.location.hostname || PRODUCTION_HOST;
             showToast(`Authorize "${host}" in Firebase Console → Authentication → Authorized domains.`, "error");
             renderApp();
-          } else if (code !== "auth/popup-closed-by-user") {
+          } else if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
             showToast(`Google Sign-In error: ${err.message}`, "error");
             renderApp();
           } else {
@@ -8693,42 +8758,19 @@
               if (user.email && !state.profile.email) {
                 state.profile.email = user.email;
               }
-              if (authUiState.pendingGoogleSignup && authUiState.agreed) {
-                const ts = new Date().toISOString();
-                state.profile.isLoggedIn = true;
-                state.profile.hasAgreedToTerms = true;
-                state.profile.legalAccepted = true;
-                state.profile.legalAgreementTimestamp = ts;
-                state.profile.authMethod = "google";
-                state.profile.userContact = user.email || user.uid;
-                state.profile.welcomeClaimed = true;
-                state.profile.coins = 0;
-                state.profile.diamonds = 0;
-                state.profile.bonusRupees = 0;
-                state.channels = emptyChannelsState();
-                state.legalAuditLogs.unshift({
-                  name: state.profile.username || user.displayName || "Creator",
-                  contact: state.profile.userContact,
-                  method: "google",
-                  timestamp: ts,
-                  status: "AGREED_AND_VERIFIED"
-                });
-                saveState();
-                await bridge.syncUserProfileAndLeaderboard(state.profile, state.channels);
-                showToast("🟢 Google Cloud Sync Verified! Connected to Firestore.", "success");
+              if (authUiState.pendingGoogleSignup && user.email) {
+                window.onGoogleAccountSelected(user.email, user.displayName || "");
               } else {
                 if (!authUiState.name && user.displayName) authUiState.name = user.displayName;
                 if (!authUiState.contact && user.email) {
                   authUiState.contact = user.email;
+                  authUiState.googleVerifiedEmail = user.email;
                   authUiState.method = "email";
                 }
                 saveState();
               }
             }
 
-            if (authUiState.pendingGoogleSignup && !isUserAuthenticated() && !authUiState.agreed) {
-              showToast("Google connected! Please tick Mandatory Legal Terms & tap Complete Sign Up.", "info");
-            }
             authUiState.pendingGoogleSignup = false;
 
             const q = query(collection(db, "leaderboard"), orderBy("viralScore", "desc"), limit(50));

@@ -370,7 +370,11 @@ class ViralBoostViewModel(application: Application) : AndroidViewModel(applicati
                 _toastEvent.emit("✅ Signed in with Google ($email)! Cloud sync active.")
                 onComplete()
             }.onFailure { err ->
-                _toastEvent.emit("⚠️ ${err.localizedMessage ?: "Google Sign-In cancelled or failed."}")
+                if (err !is GoogleAuthManager.SilentAccountChooserFallbackException) {
+                    err.localizedMessage?.takeIf { it.isNotBlank() && !it.contains("cancel", ignoreCase = true) }?.let {
+                        _toastEvent.emit("ℹ️ $it")
+                    }
+                }
             }
         }
     }

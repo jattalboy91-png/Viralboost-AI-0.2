@@ -317,9 +317,32 @@ fun ViralBoostApp(
             onSignupComplete = { name, contact, method ->
                 val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
                 logLegalAgreementToAdminPanel(name, contact, timestamp)
-                viewModel.completeOnboarding(name, contact, method) {
-                    currentScreen = ScreenTab.HOME
-                    viewModel.triggerWelcomePopup()
+                val finalizeEntry = {
+                    viewModel.completeOnboarding(name, contact, method) {
+                        currentScreen = ScreenTab.HOME
+                        viewModel.triggerWelcomePopup()
+                    }
+                }
+                if (userProfile?.isVip == true) {
+                    finalizeEntry()
+                } else {
+                    AdManager.triggerMilestoneInterstitial(
+                        context = activity,
+                        isVip = false,
+                        milestoneName = "Post Sign-Up Unity Interstitial",
+                        interstitialUnitId = appConfig.admobInterstitialUnitId,
+                        unityPlacementId = appConfig.unityInterstitialPlacementId,
+                        onShowInterstitialFallback = { onDismiss ->
+                            pendingDismissAction = {
+                                onDismiss()
+                                finalizeEntry()
+                            }
+                            showInterstitialAdDialog = true
+                        },
+                        onComplete = {
+                            finalizeEntry()
+                        }
+                    )
                 }
             },
             onOwnerLoginSuccess = {

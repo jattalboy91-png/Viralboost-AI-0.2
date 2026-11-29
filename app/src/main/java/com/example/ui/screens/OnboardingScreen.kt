@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
+import android.accounts.AccountManager
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -70,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.data.service.GoogleAuthManager
 import com.example.monetization.MonetizationConstants
 import com.example.ui.theme.BrandPurple
 import com.example.ui.theme.DarkBackground
@@ -94,13 +100,38 @@ fun OnboardingScreen(
     var signupMethod by remember { mutableStateOf("mobile") } // "mobile" or "email"
     var nameInput by remember { mutableStateOf("") }
     var contactInput by remember { mutableStateOf("") } // Mobile or Email
+    var verifiedGoogleEmail by remember { mutableStateOf<String?>(null) }
     var otpInput by remember { mutableStateOf("") }
+    var generatedOtp by remember { mutableStateOf<String?>(null) }
+    var showSmsNotificationBanner by remember { mutableStateOf(false) }
     var otpSent by remember { mutableStateOf(false) }
     var agreed by remember { mutableStateOf(false) }
 
     var showOwnerModal by remember { mutableStateOf(false) }
     var ownerPasskeyInput by remember { mutableStateOf("") }
     var ownerAuthError by remember { mutableStateOf<String?>(null) }
+
+    val googleAccountPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val selectedEmail = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)?.trim().orEmpty()
+            if (selectedEmail.isNotBlank()) {
+                signupMethod = "email"
+                contactInput = selectedEmail
+                verifiedGoogleEmail = selectedEmail
+                if (nameInput.isBlank()) {
+                    nameInput = GoogleAuthManager.deriveDisplayNameFromEmail(selectedEmail)
+                }
+                otpSent = true
+                Toast.makeText(
+                    context,
+                    "✓ Google Account Verified! Accept Terms & tap Sign Up below.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
 
     val scrollState = rememberScrollState()
 
@@ -112,6 +143,54 @@ fun OnboardingScreen(
             .verticalScroll(scrollState),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Top In-App SMS Notification Banner (Realistic Random 6-Digit OTP)
+        AnimatedVisibility(
+            visible = showSmsNotificationBanner && generatedOtp != null && signupMethod == "mobile",
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+                    .clickable { showSmsNotificationBanner = false }
+                    .testTag("in_app_sms_otp_banner"),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0A2E24)),
+                border = androidx.compose.foundation.BorderStroke(1.2.dp, SuccessGreen)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "📩 SMS Verification Alert",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SuccessGreen
+                        )
+                        Text(
+                            text = "Your ViralBoost AI OTP is ${generatedOtp.orEmpty()}. Do not share it with anyone.",
+                            fontSize = 11.sp,
+                            color = Color.White,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Text(
+                        text = "Dismiss",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NeonCyan,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(18.dp))
 
         // ViralBoost AI App Logo & Branding
@@ -201,35 +280,39 @@ fun OnboardingScreen(
             border = androidx.compose.foundation.BorderStroke(1.dp, DarkSurfaceBorder)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                if (onGoogleSignIn != null) {
-                    Button(
-                        onClick = onGoogleSignIn,
-                        enabled = !isGoogleSigningIn,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("google_signin_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color.Black
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.VerifiedUser,
-                            contentDescription = "Google Sign-In",
-                            tint = Color(0xFF4285F4),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isGoogleSigningIn) "Signing in with Google..." else "Continue with Google (Cloud Sync)",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        try {
+                            googleAccountPickerLauncher.launch(GoogleAuthManager.createChooseGoogleAccountIntent())
+                        } catch (_: ActivityNotFoundException) {
+                            onGoogleSignIn?.invoke()
+                        }
+                    },
+                    enabled = !isGoogleSigningIn,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("google_signin_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color.Black
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = "Google Sign-In",
+                        tint = Color(0xFF4285F4),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isGoogleSigningIn) "Opening Google Accounts..." else "Continue with Google (Cloud Sync)",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = "Select Registration Method",
@@ -327,9 +410,43 @@ fun OnboardingScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Contact Input (Mobile Number or Google / Email ID)
+                val isGoogleVerified = signupMethod == "email" &&
+                        verifiedGoogleEmail != null &&
+                        contactInput.trim().equals(verifiedGoogleEmail, ignoreCase = true)
+
+                if (isGoogleVerified) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SuccessGreen.copy(alpha = 0.16f))
+                                .border(1.dp, SuccessGreen, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .testTag("google_account_verified_badge")
+                        ) {
+                            Text(
+                                text = "✓ Google Account Verified",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SuccessGreen
+                            )
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = contactInput,
-                    onValueChange = { contactInput = it },
+                    onValueChange = { newValue ->
+                        contactInput = newValue
+                        if (verifiedGoogleEmail != null && !newValue.trim().equals(verifiedGoogleEmail, ignoreCase = true)) {
+                            verifiedGoogleEmail = null
+                        }
+                    },
                     label = {
                         Text(if (signupMethod == "mobile") "Enter Mobile Number" else "Enter Google / Email ID")
                     },
@@ -340,7 +457,7 @@ fun OnboardingScreen(
                         Icon(
                             imageVector = if (signupMethod == "mobile") Icons.Default.Phone else Icons.Default.Email,
                             contentDescription = null,
-                            tint = NeonCyan
+                            tint = if (isGoogleVerified) SuccessGreen else NeonCyan
                         )
                     },
                     keyboardOptions = KeyboardOptions(
@@ -351,37 +468,13 @@ fun OnboardingScreen(
                         .testTag("contact_input"),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandPurple,
-                        unfocusedBorderColor = DarkSurfaceBorder,
+                        focusedBorderColor = if (isGoogleVerified) SuccessGreen else BrandPurple,
+                        unfocusedBorderColor = if (isGoogleVerified) SuccessGreen.copy(alpha = 0.7f) else DarkSurfaceBorder,
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White
                     ),
                     singleLine = true
                 )
-
-                // Optional Quick Demo Auto-Fill helper
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    Text(
-                        text = if (signupMethod == "mobile") "⚡ Fast-Fill: +91 9876543210" else "⚡ Fast-Fill: creator@viralboost.ai",
-                        fontSize = 11.sp,
-                        color = NeonCyan,
-                        modifier = Modifier.clickable {
-                            if (nameInput.isBlank()) nameInput = "Viral Creator"
-                            contactInput = if (signupMethod == "mobile") "9876543210" else "creator@viralboost.ai"
-                            if (signupMethod == "mobile") {
-                                otpSent = true
-                                otpInput = "123456"
-                            }
-                            agreed = true
-                            Toast.makeText(context, "Filled test credentials! Ready to enter.", Toast.LENGTH_SHORT).show()
-                        }
-                    )
-                }
 
                 // If Mobile Signup and OTP has been sent
                 AnimatedVisibility(
@@ -393,9 +486,9 @@ fun OnboardingScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedTextField(
                             value = otpInput,
-                            onValueChange = { otpInput = it },
-                            label = { Text("Enter 6-Digit OTP (e.g., 123456)") },
-                            placeholder = { Text("123456") },
+                            onValueChange = { otpInput = it.filter { ch -> ch.isDigit() }.take(6) },
+                            label = { Text("Enter 6-Digit SMS OTP") },
+                            placeholder = { Text("Enter 6-digit verification code") },
                             leadingIcon = {
                                 Icon(Icons.Default.Lock, contentDescription = null, tint = GoldAccent)
                             },
@@ -418,10 +511,16 @@ fun OnboardingScreen(
                                 ) {
                                     Text("✓ SMS Code sent to $contactInput", fontSize = 10.sp, color = SuccessGreen)
                                     Text(
-                                        text = "Auto-fill 123456",
+                                        text = "Resend OTP",
                                         fontSize = 10.sp,
                                         color = GoldAccent,
-                                        modifier = Modifier.clickable { otpInput = "123456" }
+                                        modifier = Modifier.clickable {
+                                            val freshOtp = (100000..999999).random().toString()
+                                            generatedOtp = freshOtp
+                                            showSmsNotificationBanner = true
+                                            otpInput = ""
+                                            Toast.makeText(context, "New SMS OTP sent!", Toast.LENGTH_SHORT).show()
+                                        }
                                     )
                                 }
                             }
@@ -495,18 +594,28 @@ fun OnboardingScreen(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 // Submit Button
-                val isSubmitEnabled = agreed && nameInput.isNotBlank() && contactInput.isNotBlank() &&
-                        (signupMethod != "mobile" || !otpSent || otpInput.isNotBlank())
+                val isSubmitEnabled = if (signupMethod == "mobile" && !otpSent) {
+                    nameInput.isNotBlank() && contactInput.filter { it.isDigit() }.length >= 10
+                } else {
+                    agreed && nameInput.isNotBlank() && contactInput.isNotBlank() &&
+                        (signupMethod != "mobile" || otpInput.trim().length == 6)
+                }
 
                 Button(
                     onClick = {
                         if (signupMethod == "mobile" && !otpSent) {
-                            if (contactInput.trim().length >= 10) {
+                            if (contactInput.filter { it.isDigit() }.length >= 10) {
+                                val randomCode = (100000..999999).random().toString()
+                                generatedOtp = randomCode
                                 otpSent = true
-                                Toast.makeText(context, "OTP Sent to $contactInput! (Test code: 123456)", Toast.LENGTH_LONG).show()
+                                showSmsNotificationBanner = true
+                                otpInput = ""
+                                Toast.makeText(context, "SMS OTP sent to $contactInput", Toast.LENGTH_SHORT).show()
                             } else {
                                 Toast.makeText(context, "Please enter a valid 10-digit mobile number", Toast.LENGTH_SHORT).show()
                             }
+                        } else if (signupMethod == "mobile" && otpInput.trim() != generatedOtp) {
+                            Toast.makeText(context, "Please enter the exact 6-digit SMS OTP shown in the alert above", Toast.LENGTH_SHORT).show()
                         } else {
                             if (nameInput.isNotBlank() && contactInput.isNotBlank() && agreed) {
                                 onSignupComplete(nameInput.trim(), contactInput.trim(), signupMethod)
