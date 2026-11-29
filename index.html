@@ -710,6 +710,10 @@
           videoName: '',
           videoUrl: ''
         },
+        affiliateBroadcaster: {
+          url: '',
+          title: ''
+        },
         geminiChat: [
           { sender: 'GEMINI', text: 'नमस्ते क्रिएटर! 🤖 मैं ViralBoost Gemini 3.8 Flash Live AI हूँ। कोई भी टॉपिक लिखें — मैं रीयल-टाइम में वायरल हुक्स, स्क्रिप्ट और हैशटैग्स जनरेट करूंगा!', time: 'Live' }
         ],
@@ -803,6 +807,10 @@
           channels: sanitizeChannelsMap(parsed.channels),
           aiStudioState: cleanAiStudio,
           crossPoster: cleanCrossPoster,
+          affiliateBroadcaster: {
+            url: String(parsed.affiliateBroadcaster?.url || ''),
+            title: String(parsed.affiliateBroadcaster?.title || '')
+          },
           reelsSort: ['date', 'views', 'likes'].includes(parsed.reelsSort) ? parsed.reelsSort : 'date'
         };
         delete cleaned.creatorPool;
@@ -1921,11 +1929,13 @@
       const streakClaimed = p.lastStreakClaimDate === today;
       const connectedCount = SOCIAL_CHANNELS.filter(c => state.channels[c.id]?.connected && (state.channels[c.id]?.handle || '').trim()).length;
       const cp = state.crossPoster;
+      const ab = state.affiliateBroadcaster || { url: '', title: '' };
       const displayName = (p.username || cloudUser?.displayName || cloudUser?.email || 'Creator').trim();
 
       return `
+        <div class="w-full flex flex-col">
         <!-- #1 HERO TOP: One-Click to Share Video Multi-Platform (Front & Center) -->
-        <section class="rounded-2xl p-4 bg-gradient-to-br from-[#171236] via-[#130D2E] to-[#0B152B] border-2 border-cyan-400/70 shadow-xl shadow-violet-900/30 glow-pulse">
+        <section style="margin-bottom: 14px;" class="rounded-2xl p-4 bg-gradient-to-br from-[#171236] via-[#130D2E] to-[#0B152B] border-2 border-cyan-400/70 shadow-xl shadow-violet-900/30 glow-pulse">
           <div class="flex items-start justify-between gap-2">
             <div>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-pink-500 to-amber-500 text-white text-[9.5px] font-extrabold tracking-wide">⚡ #1 CREATOR ENGINE</span>
@@ -1983,31 +1993,106 @@
         </section>
 
         <!-- 0A: Live Ticker -->
-        <div class="rounded-xl bg-[#1E1B4B] border border-indigo-500/60 px-3 py-2 flex items-center gap-2">
+        <div style="margin-bottom: 14px;" class="rounded-xl bg-[#1E1B4B] border border-indigo-500/60 px-3 py-2 flex items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
           <p id="live-ticker-text" class="text-[11.5px] font-semibold text-indigo-100 truncate ticker-anim">${TICKER_MESSAGES[tickerIdx]}</p>
         </div>
 
-        <!-- 0A-TOP: #1 Full-Screen Studio Card — One Click AI Video & Viral हैशटैग -->
-        <section onclick="openOverlay('oneClickAiStudio')" class="cursor-pointer rounded-2xl p-4 bg-[#1A1238] border-2 border-amber-400/70 shadow-lg hover:border-cyan-400 transition">
+        <!-- CARD 1 (Standalone Card): Shopsy Mega Shopping Deals — 70-80% OFF (+5 Diamonds) -->
+        <section style="margin-bottom: 14px;" onclick="shopMegaStore('shopsy')" class="cursor-pointer rounded-2xl p-4 bg-gradient-to-br from-[#350B3B] via-[#1E0B36] to-[#0F172A] border-2 border-pink-500/75 shadow-xl shadow-pink-500/15 hover:border-pink-400 transition">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-full bg-pink-500 text-white text-[9.5px] font-extrabold tracking-wide">🔥 70-80% OFF MEGA DEALS</span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[9.5px] font-extrabold">+5 💎 Instant Bonus</span>
+              </div>
+              <h3 class="font-display font-extrabold text-base text-white mt-1.5">🛍️ Shopsy Mega Shopping Deals</h3>
+              <p class="text-[11px] text-amber-200/90 font-semibold mt-0.5">Fashion, Home &amp; Daily Essentials • Tap to shop &amp; earn +5 💎</p>
+            </div>
+            <span class="text-3xl float-soft shrink-0">🛍️</span>
+          </div>
+          <button type="button" onclick="event.stopPropagation(); shopMegaStore('shopsy')" class="mt-3 w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-pink-500 via-fuchsia-500 to-amber-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-pink-500/30 hover:brightness-110 active:scale-[0.99] transition">
+            🛍️ Shop Now — 70-80% OFF (+5 💎)
+          </button>
+        </section>
+
+        <!-- CARD 2 (Standalone Card directly below Card 1): Mega Shopping Mall • Up to 87% OFF -->
+        <section style="margin-bottom: 14px;" onclick="openMegaShoppingMallModal()" class="cursor-pointer rounded-2xl p-4 bg-gradient-to-br from-[#1B103D] via-[#131B3A] to-[#0F172A] border-2 border-amber-400/65 shadow-xl shadow-amber-500/10 hover:border-amber-300 transition">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-[9.5px] font-extrabold">🔥 UP TO 87% OFF</span>
+                <span class="px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-[9.5px] font-bold">4 Top Stores</span>
+              </div>
+              <h3 class="font-display font-extrabold text-base text-amber-300 mt-1.5">🛍️ Mega Shopping Mall • Up to 87% OFF</h3>
+              <p class="text-[11px] text-slate-300 mt-0.5">Shopsy • AJIO • Flipkart • Myntra — +5 💎 reward per store!</p>
+            </div>
+            <span class="text-3xl shrink-0">🏬</span>
+          </div>
+          <button type="button" onclick="event.stopPropagation(); openMegaShoppingMallModal()" class="mt-3 w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-orange-400 to-pink-500 text-slate-950 font-extrabold text-xs shadow-lg shadow-amber-500/25 hover:brightness-110 active:scale-[0.99] transition">
+            Open Mall &amp; Save 87% ✨
+          </button>
+        </section>
+
+        <!-- CARD 3 (Standalone Card directly below Card 2 and directly ABOVE Card 4): 1-Click to Share Multi-Platform Affiliate Link Broadcaster -->
+        <section id="affiliate-broadcaster-card" style="margin-bottom: 14px;" class="rounded-2xl p-4 bg-gradient-to-br from-[#0E1E38] via-[#131438] to-[#0B1726] border-2 border-cyan-400/75 shadow-xl shadow-cyan-500/15 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-[9.5px] font-extrabold tracking-wide">🔗 AFFILIATE LINK BROADCASTER</span>
+                <span id="aff-bc-connected-badge" class="px-2 py-0.5 rounded-full ${connectedCount > 0 ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300' : 'bg-amber-500/20 border border-amber-400/50 text-amber-300'} text-[9.5px] font-extrabold">
+                  ${connectedCount}/6 Connected
+                </span>
+              </div>
+              <h3 class="font-display font-extrabold text-base text-white mt-1.5 leading-snug">🔗 1-Click to Share Multi-Platform Affiliate Link Broadcaster</h3>
+              <p class="text-[11px] text-slate-300 mt-0.5">Auto-bundle your affiliate deal link with ViralBoost AI &amp; share to all connected platforms for +10 🪙!</p>
+            </div>
+          </div>
+
+          <!-- Live Connected Platforms Selector -->
+          <div class="flex flex-wrap gap-1.5">
+            ${SOCIAL_CHANNELS.map(ch => {
+              const st = state.channels[ch.id] || { connected: false, handle: '' };
+              const isConn = Boolean(st.connected && (st.handle || '').trim());
+              return `
+                <button type="button" onclick="openChannelModal('${ch.id}')" class="px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition min-h-[32px] ${isConn ? 'bg-emerald-950/60 border-emerald-400/60 text-emerald-200' : 'bg-slate-900/70 border-slate-700 text-slate-400 hover:border-cyan-400/50'}">
+                  <span class="w-4 h-4 rounded flex items-center justify-center text-[8px] font-extrabold text-white shrink-0" style="background:${ch.color}">${ch.short}</span>
+                  <span>${ch.name.split(' ')[0]}</span>
+                  <span>${isConn ? '✅' : '➕'}</span>
+                </button>`;
+            }).join('')}
+          </div>
+
+          <div class="space-y-2">
+            <input id="aff-bc-url" type="url" value="${escapeHtml(ab.url)}" oninput="updateAffiliateBroadcasterField('url', this.value)" placeholder="Paste your Amazon / Flipkart / Meesho / Myntra affiliate link..." class="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none px-3 py-2.5 text-xs text-white" />
+            <input id="aff-bc-title" type="text" value="${escapeHtml(ab.title)}" oninput="updateAffiliateBroadcasterField('title', this.value)" placeholder="Optional short deal title (e.g. 75% OFF Wireless Earbuds)" class="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none px-3 py-2 text-xs text-cyan-200" />
+          </div>
+
+          <button id="aff-bc-submit-btn" type="button" onclick="broadcastAffiliateLinkMultiPlatform()" class="w-full min-h-[48px] py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-emerald-400 text-slate-950 font-display font-extrabold text-xs sm:text-sm shadow-lg shadow-cyan-500/25 hover:brightness-110 active:scale-[0.99] transition">
+            🚀 1-Click Share Affiliate Link to All Connected Platforms (+10 🪙)
+          </button>
+        </section>
+
+        <!-- CARD 4 (Directly below Card 3): One Click AI Video & Hashtag Hub -->
+        <section style="margin-bottom: 14px;" onclick="openOverlay('oneClickAiStudio')" class="cursor-pointer rounded-2xl p-4 bg-[#1A1238] border-2 border-amber-400/70 shadow-lg hover:border-cyan-400 transition">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="w-10 h-10 rounded-full bg-gradient-to-br from-orange-500 to-amber-400 flex items-center justify-center text-slate-950 font-bold text-lg shrink-0">✨</div>
               <div class="min-w-0">
-                <h3 class="font-display font-extrabold text-[15px] text-white truncate">🔥 One Click AI Video &amp; Viral हैशटैग</h3>
+                <h3 class="font-display font-extrabold text-[15px] text-white truncate">🔥 One Click AI Video &amp; Hashtag Hub</h3>
                 <p class="text-[11px] font-semibold text-cyan-400 truncate">Gemini 3.8 Flash Studio • 1080×1920 30FPS Export</p>
               </div>
             </div>
             <span class="px-2 py-0.5 rounded bg-amber-400/20 border border-amber-400 text-amber-300 text-[9px] font-extrabold shrink-0">FULL PAGE</span>
           </div>
           <p class="text-xs text-slate-200 mt-2 leading-relaxed">कॉमेडी, हरियाणवी रैप, मोटिवेशन या शॉर्ट्स बनाएं — 1-क्लिक में ऑटो-वायरल टाइटल, स्क्रिप्ट और ट्रेंडिंग हैशटैग्स के साथ!</p>
-          <button onclick="event.stopPropagation(); openOverlay('oneClickAiStudio')" class="mt-3 w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow">
+          <button type="button" onclick="event.stopPropagation(); openOverlay('oneClickAiStudio')" class="mt-3 w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow">
             🚀 Launch AI Video &amp; Hashtag Hub
           </button>
         </section>
 
         <!-- 0B: Diamond & Wallet Dashboard Hub Card -->
-        <section onclick="openOverlay('diamondDashboard')" class="cursor-pointer rounded-2xl p-4 app-card border-sky-400/50 hover:border-sky-300 transition">
+        <section style="margin-bottom: 14px;" onclick="openOverlay('diamondDashboard')" class="cursor-pointer rounded-2xl p-4 app-card border-sky-400/50 hover:border-sky-300 transition">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
               <span class="text-lg">💎</span>
@@ -2022,7 +2107,7 @@
         </section>
 
         <!-- 0C: Real Creator Studio Activity Telemetry -->
-        <section class="rounded-2xl p-4 app-card space-y-3">
+        <section style="margin-bottom: 14px;" class="rounded-2xl p-4 app-card space-y-3">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <h3 class="font-display font-extrabold text-sm">📊 Live Creator Activity &amp; Studio Stats</h3>
@@ -2060,7 +2145,7 @@
         </section>
 
         <!-- 1. Creator Header + Daily Streak Tracker -->
-        <section class="rounded-2xl p-4 app-card space-y-3">
+        <section style="margin-bottom: 14px;" class="rounded-2xl p-4 app-card space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="w-11 h-11 rounded-full bg-gradient-to-br from-violet-600 to-cyan-400 flex items-center justify-center text-white text-xl shrink-0">🚀</div>
@@ -2112,7 +2197,7 @@
         </section>
 
         <!-- 1C: Creator Community (Follow-for-Follow Pool) -->
-        <section onclick="openOverlay('creatorPool')" class="cursor-pointer rounded-2xl p-4 bg-[#0F172A] border border-slate-700 hover:border-cyan-400/60 transition">
+        <section style="margin-bottom: 14px;" onclick="openOverlay('creatorPool')" class="cursor-pointer rounded-2xl p-4 bg-[#0F172A] border border-slate-700 hover:border-cyan-400/60 transition">
           <h3 class="font-display font-bold text-sm text-white">🤝 Creator Community (Follow-for-Follow Pool)</h3>
           <p class="text-xs text-slate-400 mt-1">यूट्यूब, इंस्टाग्राम और गोलाइवग्राम पर अपने फॉलोअर्स और व्यूज तेजी से बढ़ाएं!</p>
           <button onclick="event.stopPropagation(); openOverlay('creatorPool')" class="mt-2.5 w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs">
@@ -2121,7 +2206,7 @@
         </section>
 
         <!-- 1D: Viral Creator Reels Hub Banner -->
-        <section onclick="openOverlay('reelsHub')" class="cursor-pointer rounded-2xl p-4 bg-[#130924] border-2 border-fuchsia-500/70 shadow-lg hover:border-cyan-400 transition">
+        <section style="margin-bottom: 14px;" onclick="openOverlay('reelsHub')" class="cursor-pointer rounded-2xl p-4 bg-[#130924] border-2 border-fuchsia-500/70 shadow-lg hover:border-cyan-400 transition">
           <div class="flex items-center justify-between gap-2">
             <div>
               <h3 class="font-display font-extrabold text-[15px] text-cyan-300">🎬 Viral Creator Reels Hub</h3>
@@ -2135,7 +2220,7 @@
         </section>
 
         <!-- 1E & 1F: Dedicated AI Video Studio & Gemini Social Media Studio -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div style="margin-bottom: 14px;" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <section onclick="switchTab('ai')" class="cursor-pointer rounded-2xl p-4 bg-gradient-to-br from-violet-950 to-slate-900 border border-violet-500/50">
             <div class="text-xs font-extrabold text-amber-300">✨ AI TRENDING STUDIO</div>
             <h4 class="font-display font-bold text-sm text-white mt-1">Text-to-Video & AI Thumbnails</h4>
@@ -2149,7 +2234,7 @@
         </div>
 
         <!-- 1G: Quick Gemini Keyword Content Generator Card -->
-        <section class="rounded-2xl p-4 app-card border-violet-500/40">
+        <section style="margin-bottom: 14px;" class="rounded-2xl p-4 app-card border-violet-500/40">
           <div class="flex items-center justify-between mb-2">
             <h3 class="font-display font-bold text-sm text-white">⚡ Quick Gemini Keyword Generator</h3>
             <div class="flex items-center gap-2">
@@ -2164,44 +2249,8 @@
           <div id="home-gemini-output" class="hidden mt-3 rounded-xl bg-slate-950/90 border border-cyan-500/40 p-3 text-xs space-y-1.5"></div>
         </section>
 
-        <!-- 2A: Shopsy Direct Shopping Card — 70-80% OFF +5 Diamonds -->
-        <section onclick="shopMegaStore('shopsy')" class="cursor-pointer rounded-2xl p-4 bg-gradient-to-br from-[#350B3B] via-[#1E0B36] to-[#0F172A] border-2 border-pink-500/75 shadow-xl shadow-pink-500/15 hover:border-pink-400 transition">
-          <div class="flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="px-2 py-0.5 rounded-full bg-pink-500 text-white text-[9.5px] font-extrabold tracking-wide">🔥 70-80% OFF MEGA DEALS</span>
-                <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[9.5px] font-extrabold">+5 💎 Instant Bonus</span>
-              </div>
-              <h3 class="font-display font-extrabold text-base text-white mt-1.5">🛍️ Shopsy Mega Shopping Deals</h3>
-              <p class="text-[11px] text-amber-200/90 font-semibold mt-0.5">Fashion, Home &amp; Daily Essentials • Tap to shop &amp; earn +5 💎</p>
-            </div>
-            <span class="text-3xl float-soft shrink-0">🛍️</span>
-          </div>
-          <button onclick="event.stopPropagation(); shopMegaStore('shopsy')" class="mt-3 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-pink-500 via-fuchsia-500 to-amber-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-pink-500/30 hover:brightness-110 active:scale-[0.99] transition">
-            🛍️ Shop Now — 70-80% OFF (+5 💎)
-          </button>
-        </section>
-
-        <!-- 2B: Mega Shopping Mall — Up to 87% OFF Multi-Store Launcher -->
-        <section onclick="openMegaShoppingMallModal()" class="cursor-pointer rounded-2xl p-4 bg-gradient-to-br from-[#1B103D] via-[#131B3A] to-[#0F172A] border-2 border-amber-400/65 shadow-xl shadow-amber-500/10 hover:border-amber-300 transition">
-          <div class="flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-[9.5px] font-extrabold">🔥 UP TO 87% OFF</span>
-                <span class="px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-[9.5px] font-bold">4 Top Stores</span>
-              </div>
-              <h3 class="font-display font-extrabold text-base text-amber-300 mt-1.5">🛍️ Mega Shopping Mall • Up to 87% OFF</h3>
-              <p class="text-[11px] text-slate-300 mt-0.5">Shopsy • AJIO • Flipkart • Myntra — +5 💎 reward per store!</p>
-            </div>
-            <span class="text-3xl shrink-0">🏬</span>
-          </div>
-          <button onclick="event.stopPropagation(); openMegaShoppingMallModal()" class="mt-3 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-orange-400 to-pink-500 text-slate-950 font-extrabold text-xs shadow-lg shadow-amber-500/25 hover:brightness-110 active:scale-[0.99] transition">
-            Open Mall &amp; Save 87% ✨
-          </button>
-        </section>
-
         <!-- 3: Rewarded Earning & Bonus Card -->
-        <section class="rounded-2xl p-4 bg-[#0B1726] border border-emerald-500/50 flex items-center justify-between gap-3">
+        <section style="margin-bottom: 14px;" class="rounded-2xl p-4 bg-[#0B1726] border border-emerald-500/50 flex items-center justify-between gap-3">
           <div>
             <h3 class="font-display font-bold text-sm text-emerald-300">🎁 Watch Rewarded Boost Video</h3>
             <p class="text-[11px] text-slate-300 mt-0.5">Instant Payout: +${CONSTANTS.REWARDED_AD_PAYOUT} 💎 Diamonds & +15 🪙 Coins</p>
@@ -2212,7 +2261,7 @@
         </section>
 
         <!-- 4: Unity Rewarded 1-Day VIP Unlock & Share Invite -->
-        <section class="rounded-2xl p-4 bg-[#181230] border border-violet-500/50 space-y-2.5">
+        <section style="margin-bottom: 14px;" class="rounded-2xl p-4 bg-[#181230] border border-violet-500/50 space-y-2.5">
           <div class="flex items-center justify-between">
             <h3 class="font-display font-extrabold text-sm text-amber-300">👑 Unlock 1-Day VIP Trial via Unity Ad</h3>
             <span class="px-2 py-0.5 rounded bg-violet-500/30 text-violet-200 text-[10px] font-bold">🎁 1-DAY VIP</span>
@@ -2225,7 +2274,7 @@
         </section>
 
         <!-- 5: 3-Day Graduated Free Trial Banner -->
-        <section class="rounded-2xl p-4 ${p.isVip ? 'bg-amber-950/30 border border-amber-400/60' : p.trialExpired ? 'bg-red-950/30 border border-red-500' : 'bg-[#13112E] border border-emerald-500/50'}">
+        <section style="margin-bottom: 14px;" class="rounded-2xl p-4 ${p.isVip ? 'bg-amber-950/30 border border-amber-400/60' : p.trialExpired ? 'bg-red-950/30 border border-red-500' : 'bg-[#13112E] border border-emerald-500/50'}">
           ${p.isVip ? `
             <div class="flex items-center justify-between">
               <div>
@@ -2258,7 +2307,7 @@
         </section>
 
         <!-- 6: Zero-Drop AI Tools & Engines (8-Card Grid) -->
-        <section>
+        <section style="margin-bottom: 14px;">
           <div class="flex items-center justify-between mb-2.5">
             <h3 class="font-display font-extrabold text-base">Zero-Drop AI Tools & Engines</h3>
             <span class="text-[11px] font-bold ${p.isVip ? 'text-amber-300' : 'text-cyan-400'}">${p.isVip ? '✨ Unlimited VIP' : `Day ${p.trialDay}/3 Quota Active`}</span>
@@ -2286,7 +2335,7 @@
         </section>
 
         <!-- 8: Your Cloud Activity Summary -->
-        <section class="rounded-2xl p-4 app-card">
+        <section style="margin-bottom: 14px;" class="rounded-2xl p-4 app-card">
           <h3 class="font-display font-bold text-sm mb-3">Your Real Creator Stats</h3>
           <div class="grid grid-cols-3 text-center">
             <div>
@@ -2308,13 +2357,14 @@
         </section>
 
         <!-- 9: Help AI Viral Video Post Footer Banner -->
-        <section onclick="openOverlay('crossPoster')" class="cursor-pointer rounded-2xl p-4 bg-gradient-to-r from-violet-900/70 to-cyan-900/50 border border-cyan-400/50 flex items-center justify-between gap-3">
+        <section style="margin-bottom: 14px;" onclick="openOverlay('crossPoster')" class="cursor-pointer rounded-2xl p-4 bg-gradient-to-r from-violet-900/70 to-cyan-900/50 border border-cyan-400/50 flex items-center justify-between gap-3">
           <div>
             <h3 class="font-display font-extrabold text-sm text-white">🚀 Help AI Viral Video Post</h3>
             <p class="text-[11px] text-slate-200 mt-0.5">1-Click Broadcast across Instagram, YouTube, FB, Telegram & WhatsApp</p>
           </div>
           <span class="px-3 py-1.5 rounded-xl bg-cyan-400 text-slate-950 font-extrabold text-xs shrink-0">Post Now</span>
         </section>
+        </div>
       `;
     }
 
@@ -6164,6 +6214,233 @@
       `);
     }
 
+    let isAffiliateBroadcasting = false;
+    function updateAffiliateBroadcasterField(field, value) {
+      if (!state.affiliateBroadcaster || typeof state.affiliateBroadcaster !== 'object') {
+        state.affiliateBroadcaster = { url: '', title: '' };
+      }
+      state.affiliateBroadcaster[field] = String(value || '');
+      saveState();
+    }
+
+    function buildPlatformShareAction(channel, shareMessage, dealUrl, officialAppUrl) {
+      const id = channel.id;
+      if (id === 'whatsapp') {
+        return {
+          label: 'Share on WhatsApp ↗',
+          url: `https://wa.me/?text=${encodeURIComponent(shareMessage)}`,
+          needsCopy: false
+        };
+      }
+      if (id === 'telegram') {
+        return {
+          label: 'Share on Telegram ↗',
+          url: `https://t.me/share/url?url=${encodeURIComponent(dealUrl)}&text=${encodeURIComponent(shareMessage)}`,
+          needsCopy: false
+        };
+      }
+      if (id === 'facebook') {
+        return {
+          label: 'Share on Facebook ↗',
+          url: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(dealUrl)}&quote=${encodeURIComponent(shareMessage)}`,
+          needsCopy: true
+        };
+      }
+      if (id === 'instagram') {
+        return {
+          label: 'Copy & Open Instagram ↗',
+          url: 'https://www.instagram.com/',
+          needsCopy: true
+        };
+      }
+      if (id === 'youtube') {
+        return {
+          label: 'Copy & Open YouTube ↗',
+          url: 'https://studio.youtube.com/',
+          needsCopy: true
+        };
+      }
+      return {
+        label: 'Copy & Share on GoLivegram ↗',
+        url: officialAppUrl,
+        needsCopy: true
+      };
+    }
+
+    function launchPlatformAffiliateShare(channelId, copyKey) {
+      const ch = SOCIAL_CHANNELS.find(c => c.id === channelId);
+      const entry = COPY_REGISTRY[copyKey];
+      if (!ch || !entry) return;
+      let payload = {};
+      try { payload = JSON.parse(entry.text); } catch (_) { return; }
+      const action = buildPlatformShareAction(ch, payload.message, payload.dealUrl, payload.appUrl);
+      if (action.needsCopy && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(payload.message).catch(() => {});
+      }
+      window.open(action.url, '_blank', 'noopener');
+      showToast(`📤 Launching ${ch.name}${action.needsCopy ? ' (Message copied to clipboard!)' : ''}`, 'success');
+    }
+
+    async function broadcastAffiliateLinkMultiPlatform() {
+      if (isAffiliateBroadcasting) return;
+      const urlEl = document.getElementById('aff-bc-url');
+      const titleEl = document.getElementById('aff-bc-title');
+      const btnEl = document.getElementById('aff-bc-submit-btn');
+
+      const rawUrl = String(urlEl ? urlEl.value : (state.affiliateBroadcaster?.url || '')).trim();
+      const dealTitle = String(titleEl ? titleEl.value : (state.affiliateBroadcaster?.title || '')).trim();
+
+      if (!rawUrl) {
+        showToast('Paste your Amazon / Flipkart / Meesho / Myntra affiliate link first!', 'error');
+        if (urlEl) urlEl.focus();
+        return;
+      }
+
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(rawUrl);
+        if (!['http:', 'https:'].includes(parsedUrl.protocol) || !parsedUrl.hostname || !parsedUrl.hostname.includes('.')) {
+          throw new Error('Invalid domain');
+        }
+      } catch (_) {
+        showToast('Enter a valid affiliate URL starting with https:// (e.g. https://amzn.to/...)', 'error');
+        if (urlEl) urlEl.focus();
+        return;
+      }
+
+      const validUrl = parsedUrl.toString();
+      updateAffiliateBroadcasterField('url', validUrl);
+      updateAffiliateBroadcasterField('title', dealTitle);
+
+      isAffiliateBroadcasting = true;
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = '⏳ Syncing Connected Platforms & Sharing...';
+      }
+
+      try {
+        let connectedChannels = null;
+        if (window.ViralBoostFirebase && window.ViralBoostFirebase.currentUser && typeof window.ViralBoostFirebase.fetchLiveConnectedPlatforms === 'function') {
+          connectedChannels = await window.ViralBoostFirebase.fetchLiveConnectedPlatforms();
+        }
+        if (!Array.isArray(connectedChannels)) {
+          const cleanMap = sanitizeChannelsMap(state.channels);
+          state.channels = cleanMap;
+          connectedChannels = SOCIAL_CHANNELS.filter(c => cleanMap[c.id]?.connected && (cleanMap[c.id]?.handle || '').trim());
+        }
+
+        if (connectedChannels.length === 0) {
+          showToast('No connected platforms found in your profile. Connect at least 1 platform first!', 'error');
+          openModal(`
+            <div class="mall-pop-in space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="font-display font-extrabold text-base text-white">🔗 Connect a Social Platform First</h3>
+                <button onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">Connect at least 1 real social channel in your profile to broadcast your affiliate link and earn <strong>+10 🪙 Coins</strong>:</p>
+              <div class="grid grid-cols-2 gap-2">
+                ${SOCIAL_CHANNELS.map(ch => `
+                  <button type="button" onclick="openChannelModal('${ch.id}')" class="p-2.5 rounded-xl bg-slate-900 border border-slate-700 hover:border-cyan-400 flex items-center gap-2 text-left transition">
+                    <span class="w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-extrabold text-white shrink-0" style="background:${ch.color}">${ch.short}</span>
+                    <span class="text-xs font-bold text-white truncate">${ch.name.split(' ')[0]} ➕</span>
+                  </button>
+                `).join('')}
+              </div>
+              <button onclick="closeModal()" class="w-full py-2.5 rounded-xl bg-slate-800 text-slate-200 font-bold text-xs">Close</button>
+            </div>
+          `);
+          return;
+        }
+
+        const officialAppUrl = CONSTANTS.PRODUCTION_WEB_URL;
+        const headline = dealTitle ? `🔥 ${dealTitle}` : '🔥 Hot Trending Deal Alert — Limited-Time Loot Offer!';
+        const shareMessage = [
+          headline,
+          '⚡ Verified Mega Savings Deal — Shop Now:',
+          `🛒 ${validUrl}`,
+          '',
+          '🚀 Discover & Share More Viral Deals on ViralBoost AI:',
+          `👉 ${officialAppUrl}`
+        ].join('\n');
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(shareMessage).catch(() => {});
+        }
+
+        let nativeShared = false;
+        if (navigator.share) {
+          try {
+            await navigator.share({
+              title: dealTitle || 'Hot Deal Alert 🔥',
+              text: shareMessage,
+              url: validUrl
+            });
+            nativeShared = true;
+          } catch (_) {
+            // User closed or cancelled native share sheet — still provide platform launchers below
+          }
+        }
+
+        if (!nativeShared) {
+          const directPriority = connectedChannels.find(c => ['whatsapp', 'telegram', 'facebook'].includes(c.id));
+          if (directPriority) {
+            const firstAction = buildPlatformShareAction(directPriority, shareMessage, validUrl, officialAppUrl);
+            window.open(firstAction.url, '_blank', 'noopener');
+          }
+        }
+
+        const connectedNames = connectedChannels.map(c => c.name.split(' ')[0]);
+        state.affiliateStats.shares = (state.affiliateStats.shares || 0) + 1;
+        creditRewards(0, 10, '1-Click Affiliate Link Broadcast', `Shared to ${connectedNames.join(', ')}`, 'AFFILIATE_BROADCAST');
+        if (!activeOverlay) renderApp();
+
+        const payloadKey = regCopy(JSON.stringify({ message: shareMessage, dealUrl: validUrl, appUrl: officialAppUrl }), 'Payload');
+        const msgCopyKey = regCopy(shareMessage, 'High-CTR Share Message Copied!');
+        showToast(`🚀 Shared across ${connectedChannels.length} platform(s)! +10 🪙 Credited!`, 'success');
+
+        openModal(`
+          <div class="mall-pop-in space-y-3.5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[10px] font-extrabold">✅ +10 🪙 CREDITED TO FIRESTORE</span>
+                <h3 class="font-display font-extrabold text-base text-white mt-1.5">🚀 Affiliate Broadcast Dispatched!</h3>
+                <p class="text-[11px] text-cyan-300 font-semibold">${connectedChannels.length} Connected Platform(s): ${escapeHtml(connectedNames.join(' • '))}</p>
+              </div>
+              <button onclick="closeModal()" class="w-8 h-8 rounded-xl bg-slate-800 text-slate-300 font-bold">✕</button>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wide">Tap to Open &amp; Post on Connected Platforms</div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                ${connectedChannels.map(ch => {
+                  const act = buildPlatformShareAction(ch, shareMessage, validUrl, officialAppUrl);
+                  return `
+                    <button type="button" onclick="launchPlatformAffiliateShare('${ch.id}', '${payloadKey}')" class="min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 hover:border-cyan-400 flex items-center gap-2 text-left transition">
+                      <span class="w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-extrabold text-white shrink-0" style="background:${ch.color}">${ch.short}</span>
+                      <span class="text-xs font-bold text-white truncate">${act.label}</span>
+                    </button>`;
+                }).join('')}
+              </div>
+            </div>
+
+            <pre class="text-left text-[11px] bg-slate-950 p-3 rounded-xl border border-slate-800 whitespace-pre-wrap text-slate-200 max-h-40 overflow-y-auto">${escapeHtml(shareMessage)}</pre>
+
+            <div class="flex gap-2">
+              <button type="button" onclick="copyReg('${msgCopyKey}')" class="flex-1 min-h-[44px] py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-extrabold text-xs">Copy Message 📋</button>
+              <button type="button" onclick="closeModal()" class="px-4 min-h-[44px] py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs">Done</button>
+            </div>
+          </div>
+        `);
+      } finally {
+        isAffiliateBroadcasting = false;
+        const freshBtn = document.getElementById('aff-bc-submit-btn');
+        if (freshBtn) {
+          freshBtn.disabled = false;
+          freshBtn.textContent = '🚀 1-Click Share Affiliate Link to All Connected Platforms (+10 🪙)';
+        }
+      }
+    }
+
     // -------------------------------------------------------------------------
     // REWARDS, TRIAL, GEMINI AI, SHOPSY, AFFILIATE & ADMIN LOGIC
     // -------------------------------------------------------------------------
@@ -7344,6 +7621,7 @@
       signInWithEmail: async () => {},
       resetPasswordEmail: async () => {},
       syncUserProfileAndLeaderboard: async () => {},
+      fetchLiveConnectedPlatforms: async () => null,
       submitPayment: async () => {},
       submitTicket: async () => {},
       recordAffiliateOrder: async () => {},
@@ -8100,6 +8378,23 @@
           });
         } catch (err) {
           console.warn("Firestore sync error:", err);
+        }
+      };
+
+      bridge.fetchLiveConnectedPlatforms = async () => {
+        const user = auth.currentUser;
+        if (!user) return null;
+        try {
+          const snap = await getDoc(doc(db, "users", user.uid));
+          if (!snap.exists()) return [];
+          const d = snap.data() || {};
+          const cleanMap = sanitizeChannelsMap(d.connectedPlatforms);
+          state.channels = cleanMap;
+          saveState();
+          return SOCIAL_CHANNELS.filter(c => cleanMap[c.id]?.connected && (cleanMap[c.id]?.handle || "").trim());
+        } catch (err) {
+          console.warn("Firestore connectedPlatforms fetch warning:", err);
+          return null;
         }
       };
 
