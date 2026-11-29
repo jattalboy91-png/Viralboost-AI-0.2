@@ -2873,10 +2873,10 @@
 
             ${s.errorMsg ? `
               <div class="rounded-2xl ${s.engineUsed === 'AI_VISUAL_ERROR' ? 'bg-red-950/75 border-red-500/60 text-red-100' : 'bg-amber-950/70 border-amber-500/50 text-amber-100'} border p-3 text-[11px] break-words overflow-hidden space-y-2">
-                <div><span class="font-extrabold">${s.engineUsed === 'AI_VISUAL_ERROR' ? '⚠️ AI Visuals Error:' : '🎬 Studio Notice:'}</span> ${escapeHtml(s.errorMsg)}</div>
+                <div><span class="font-extrabold">${s.engineUsed === 'AI_VISUAL_ERROR' ? '⚠️ AI Visuals Notice:' : '🎬 Studio Notice:'}</span> ${escapeHtml(s.errorMsg)}</div>
                 <div class="flex flex-wrap gap-2">
                   <button type="button" onclick="executeOneClickAiGenerate()" class="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-[10.5px]">🔄 Retry AI Video</button>
-                  <button type="button" onclick="openAiStatusModal()" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-cyan-400/60 text-cyan-300 font-extrabold text-[10.5px]">🔑 Blaze Billing / API Key</button>
+                  <button type="button" onclick="openGeminiKeyModal()" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-cyan-400/60 text-cyan-300 font-extrabold text-[10.5px]">🔑 API Key Settings</button>
                 </div>
               </div>` : ''}
           </div>
@@ -2918,11 +2918,11 @@
                 ` : (s.engineUsed === 'AI_VISUAL_ERROR' && studioMediaCache.sceneDataUrls.length === 0 && !studioMediaCache.uploadedPhotoDataUrl) ? `
                   <div class="w-full h-full flex flex-col items-center justify-center p-5 text-center space-y-3 bg-gradient-to-b from-[#1a0b1e] to-[#070812]">
                     <div class="w-12 h-12 rounded-2xl bg-red-500/20 border border-red-400/60 flex items-center justify-center text-2xl">⚠️</div>
-                    <div class="text-xs font-display font-extrabold text-red-200">Live AI Visuals Blocked</div>
-                    <div class="text-[10.5px] text-slate-300 leading-relaxed line-clamp-6">${escapeHtml(s.errorMsg || 'Firebase Blaze plan or Gemini API key required for Nano Banana / Veo visuals.')}</div>
+                    <div class="text-xs font-display font-extrabold text-red-200">AI Visuals Unavailable</div>
+                    <div class="text-[10.5px] text-slate-300 leading-relaxed line-clamp-6">${escapeHtml(s.errorMsg || 'Check internet connection or add your Gemini API key in Settings.')}</div>
                     <div class="flex flex-col gap-2 w-full pt-1">
                       <button type="button" onclick="executeOneClickAiGenerate()" class="w-full py-2 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-[11px]">🔄 Retry AI Video</button>
-                      <button type="button" onclick="openAiStatusModal()" class="w-full py-2 rounded-xl bg-slate-900 border border-cyan-400/60 text-cyan-300 font-extrabold text-[11px]">🔑 Connect Blaze / API Key</button>
+                      <button type="button" onclick="openGeminiKeyModal()" class="w-full py-2 rounded-xl bg-slate-900 border border-cyan-400/60 text-cyan-300 font-extrabold text-[11px]">🔑 Gemini API Key Settings</button>
                     </div>
                   </div>
                 ` : `
@@ -4257,38 +4257,41 @@
       const currentProxy = localStorage.getItem(GEMINI_PROXY_STORAGE) || CONSTANTS.GEMINI_PROXY_URL || '';
       const fb = window.ViralBoostFirebase || {};
       const aiActive = Boolean(fb.aiReady);
+      const hasCustomKey = Boolean(current.trim());
       openModal(`
         <div class="space-y-3">
           <div class="flex items-center justify-between">
-            <h3 class="font-display font-extrabold text-base text-white">✨ Firebase AI Logic & Cloud Status</h3>
+            <h3 class="font-display font-extrabold text-base text-white">✨ AI Engine &amp; Gemini API Key Settings</h3>
             <button onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
           </div>
-          <div class="rounded-xl p-3 border ${aiActive ? 'bg-emerald-950/50 border-emerald-400/50' : 'bg-slate-950 border-slate-700'} space-y-1 text-xs">
-            <div class="font-extrabold ${aiActive ? 'text-emerald-300' : 'text-amber-300'}">
-              ${aiActive ? '🟢 Firebase AI Logic Active (No Manual Key Needed)' : '⏳ Initializing Firebase AI Logic...'}
+          <div class="rounded-xl p-3 border ${hasCustomKey || aiActive ? 'bg-emerald-950/50 border-emerald-400/50' : 'bg-slate-950 border-slate-700'} space-y-1 text-xs">
+            <div class="font-extrabold ${hasCustomKey || aiActive ? 'text-emerald-300' : 'text-amber-300'}">
+              ${hasCustomKey
+                ? '🟢 Custom Gemini API Key Active (Direct REST — App Check [403] Bypassed)'
+                : aiActive
+                  ? '🟢 Free AI Mode + Firebase Spark Active (Auto 9:16 Scenes)'
+                  : '⏳ Initializing AI Engine...'}
             </div>
             <div class="text-[11px] text-slate-300">Project: <span class="font-mono text-cyan-300">gen-lang-client-0822394015</span></div>
             <div class="text-[11px] text-slate-300">Web Host: <span class="font-mono text-cyan-300">${CONSTANTS.PRODUCTION_HOST}</span></div>
             <div class="text-[11px] text-slate-300">Android APK: <span class="font-mono text-cyan-300">${CONSTANTS.ANDROID_PACKAGE_ID}</span></div>
-            <div class="text-[11px] text-slate-300">App Check: <span class="font-semibold text-emerald-300">${fb.appCheckReady ? 'reCAPTCHA Enterprise Active' : 'Pending / Local Mode'}</span></div>
             <div class="text-[11px] text-slate-300">Google Sync: <span class="font-semibold text-cyan-300">${cloudUser ? escapeHtml(cloudUser.email || cloudUser.uid) : 'Not signed in'}</span></div>
             <div class="text-[10.5px] text-cyan-200 pt-1 leading-relaxed">
-              💡 <b>Live AI Video/Images Note:</b> Text scripts &amp; voiceover run free on Firebase Spark, while <b>Nano Banana 2.1 AI images</b> require Firebase <b>Blaze billing</b> on <span class="font-mono">gen-lang-client-0822394015</span> — OR paste a billed Gemini API key below to unlock both <b>Veo .MP4</b> and <b>Nano Banana 2.1</b> directly on GitHub Pages.
+              💡 <b>How AI Video Works:</b> Without an API key (Spark free tier), scripts use <span class="font-mono">gemini-3.8-flash</span> &amp; crisp 9:16 AI visuals generate automatically via Pollinations + 3D Ken Burns + Hindi voiceover. Paste your own Gemini API key below to route <span class="font-mono">gemini-2.5-flash-image</span> &amp; <span class="font-mono">veo</span> directly via Google Generative Language API.
             </div>
-            ${fb.lastAiError ? `<div class="text-[10.5px] text-amber-300 pt-1 break-words">Last AI Diagnostic: ${escapeHtml(fb.lastAiError)}</div>` : ''}
           </div>
           <div class="flex gap-2">
             ${cloudUser
               ? `<button onclick="triggerGoogleCloudSignOut();closeModal()" class="flex-1 py-2 rounded-xl bg-slate-800 text-red-300 font-bold text-xs">Sign Out Google</button>`
               : `<button onclick="triggerGoogleCloudSignIn();closeModal()" class="flex-1 py-2 rounded-xl bg-white text-slate-950 font-extrabold text-xs">Continue with Google Sync</button>`}
           </div>
-          <details class="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5 text-xs" ${fb.lastAiError ? 'open' : ''}>
-            <summary class="cursor-pointer font-bold text-slate-300">Direct Gemini API Key / Proxy Fallback (Unlocks Veo + Images)</summary>
+          <details class="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5 text-xs" open>
+            <summary class="cursor-pointer font-bold text-slate-300">Custom Gemini API Key / Proxy Settings (Optional)</summary>
             <div class="space-y-2 mt-2">
+              <input id="gemini-key-input" type="password" value="${escapeHtml(current)}" placeholder="Paste Gemini API key for gemini-2.5-flash-image & Veo (AIzaSy...)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white font-mono" />
               <input id="gemini-proxy-input" type="url" value="${escapeHtml(currentProxy)}" placeholder="Optional Proxy URL (e.g. /api/gemini)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white font-mono" />
-              <input id="gemini-key-input" type="password" value="${escapeHtml(current)}" placeholder="Optional Gemini API key for Veo & Nano Banana (AIzaSy...)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white font-mono" />
               <div class="flex gap-2">
-                <button onclick="saveGeminiKey()" class="flex-1 py-2 rounded-xl bg-violet-600 text-white font-extrabold text-xs">Save Fallback</button>
+                <button onclick="saveGeminiKey()" class="flex-1 py-2 rounded-xl bg-violet-600 text-white font-extrabold text-xs">Save Settings</button>
                 ${(current || currentProxy) ? `<button onclick="clearGeminiKey()" class="px-3 py-2 rounded-xl bg-red-900/60 text-red-200 font-bold text-xs">Clear</button>` : ''}
               </div>
             </div>
@@ -4297,26 +4300,38 @@
       `);
     }
 
+    function openAiStatusModal() {
+      openGeminiKeyModal();
+    }
+
     function saveGeminiKey() {
       const val = (document.getElementById('gemini-key-input')?.value || '').trim();
       const proxyVal = (document.getElementById('gemini-proxy-input')?.value || '').trim();
       if (!val && !proxyVal) {
-        showToast('Enter either a Backend Proxy URL or a fallback Key!', 'error');
+        showToast('Enter either a Gemini API Key or a Backend Proxy URL!', 'error');
         return;
       }
       if (val) localStorage.setItem(GEMINI_KEY_STORAGE, val); else localStorage.removeItem(GEMINI_KEY_STORAGE);
       if (proxyVal) localStorage.setItem(GEMINI_PROXY_STORAGE, proxyVal); else localStorage.removeItem(GEMINI_PROXY_STORAGE);
+      if (window.ViralBoostFirebase) {
+        window.ViralBoostFirebase.sparkImageBlocked = false;
+        window.ViralBoostFirebase.lastAiError = '';
+      }
       closeModal();
       syncHeader();
-      showToast('🟢 Fallback settings saved!', 'success');
+      showToast('🟢 Gemini API key settings saved!', 'success');
     }
 
     function clearGeminiKey() {
       localStorage.removeItem(GEMINI_KEY_STORAGE);
       localStorage.removeItem(GEMINI_PROXY_STORAGE);
+      if (window.ViralBoostFirebase) {
+        window.ViralBoostFirebase.sparkImageBlocked = false;
+        window.ViralBoostFirebase.lastAiError = '';
+      }
       closeModal();
       syncHeader();
-      showToast('Fallback settings cleared.', 'info');
+      showToast('Custom API key cleared — using free Spark tier visuals.', 'info');
     }
 
     function resolveGeminiProxyEndpoint() {
@@ -4333,16 +4348,98 @@
       return '';
     }
 
+    async function callDirectGeminiTextRest({ userKey, prompt, platform, tone, contentType, expectJson, history = [], imageBase64 = '', imageMimeType = 'image/jpeg' }) {
+      const cleanPrompt = String(prompt || '').trim();
+      const sysText = 'You are ViralBoost AI, an expert bilingual (Hindi + Hinglish + English) short-form video strategist and social growth engineer for Indian creators.';
+      const promptBody = expectJson
+        ? `Mode: ${contentType}\nPlatform: ${platform}\nTone: ${tone}\nTopic: ${cleanPrompt}\nReturn ONLY valid JSON matching this schema cleanly: {"title":"...","hook":"...","script":"[0-3s HOOK] ...\\n[3-20s BODY] ...\\n[20-30s CTA] ...","voiceoverText":"...","cta":"...","hashtags":["#..."],"scenes":[{"timeRange":"0-3s","caption":"...","visualPrompt":"detailed photorealistic English 9:16 visual prompt","cameraMotion":"zoom-in"}]}`
+        : cleanPrompt;
+      const contents = history.slice(-6).map(m => ({
+        role: m.sender === 'USER' ? 'user' : 'model',
+        parts: [{ text: String(m.text || '').slice(0, 1200) }]
+      }));
+      const userParts = [];
+      if (imageBase64) {
+        userParts.push({ inlineData: { mimeType: imageMimeType || 'image/jpeg', data: imageBase64 } });
+      }
+      userParts.push({ text: promptBody });
+      contents.push({ role: 'user', parts: userParts });
+
+      const cfg = { temperature: 0.85, topP: 0.95, maxOutputTokens: 1400 };
+      if (expectJson) cfg.responseMimeType = 'application/json';
+
+      let lastErr = '';
+      const keyModels = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+      for (const mName of keyModels) {
+        try {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mName}:generateContent?key=${encodeURIComponent(userKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: sysText }] },
+              contents,
+              generationConfig: cfg
+            })
+          });
+          const raw = await r.json();
+          const txt = raw?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          if (r.ok && txt) {
+            if (!expectJson) {
+              return { ok: true, source: 'GEMINI_KEY', data: { rawText: txt } };
+            }
+            let parsed = null;
+            try {
+              parsed = JSON.parse(txt.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
+            } catch (_) {
+              parsed = { title: `🔥 ${cleanPrompt}`, hook: txt.split('\n')[0] || '', script: txt, cta: 'Share & Comment 🔥', hashtags: ['#ViralReels', '#TrendingShorts', '#ViralBoostAI'] };
+            }
+            const tagsVal = Array.isArray(parsed.hashtags)
+              ? parsed.hashtags.map(t => String(t || '').trim()).filter(Boolean).map(t => t.startsWith('#') ? t : `#${t}`).join(' ')
+              : String(parsed.hashtags || '#ViralReels #TrendingShorts #ViralBoostAI');
+            return {
+              ok: true,
+              source: 'GEMINI_KEY',
+              data: {
+                title: String(parsed.title || `🔥 ${cleanPrompt}`),
+                hook: String(parsed.hook || ''),
+                script: String(parsed.script || txt),
+                voiceoverText: String(parsed.voiceoverText || parsed.script || txt),
+                cta: String(parsed.cta || 'Share & Comment 🔥'),
+                hashtags: tagsVal || '#ViralReels #TrendingShorts #ViralBoostAI',
+                tips: Array.isArray(parsed.tips) ? parsed.tips : [],
+                scenes: Array.isArray(parsed.scenes) ? parsed.scenes : undefined,
+                rawText: txt
+              }
+            };
+          }
+          if (raw?.error?.message) lastErr = raw.error.message;
+        } catch (err) {
+          lastErr = String(err?.message || err || lastErr);
+        }
+      }
+      throw new Error(lastErr || 'Gemini API Key text request failed');
+    }
+
     async function callGeminiBackend({ prompt, platform = 'Instagram Reels & YouTube Shorts', tone = 'High-Energy Viral (Hinglish)', contentType = 'REEL_KIT', expectJson = true, history = [] }) {
       const cleanPrompt = String(prompt || '').trim();
       let lastErrorMsg = '';
+
+      // 1) Custom Gemini API Key saved in Settings -> Direct Google Generative Language REST API (bypasses Firebase App Check [403])
+      const userKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+      if (userKey) {
+        try {
+          return await callDirectGeminiTextRest({ userKey, prompt: cleanPrompt, platform, tone, contentType, expectJson, history });
+        } catch (keyErr) {
+          lastErrorMsg = String(keyErr?.message || keyErr || '');
+        }
+      }
 
       // Wait briefly for ES Module Firebase SDK initialization on very first click
       if (window.ViralBoostFirebaseReady) {
         try { await Promise.race([window.ViralBoostFirebaseReady, new Promise(r => setTimeout(r, 3500))]); } catch (_) {}
       }
 
-      // 1) Primary Production Engine: Official Firebase AI Logic Web SDK (App Check + resilient direct fallback)
+      // 2) Firebase AI Logic Web SDK
       if (window.ViralBoostFirebase && window.ViralBoostFirebase.aiReady) {
         try {
           const fbRes = await window.ViralBoostFirebase.generateContent({ prompt: cleanPrompt, platform, tone, contentType, expectJson, history });
@@ -4356,7 +4453,7 @@
         lastErrorMsg = window.ViralBoostFirebase?.lastAiError || 'Firebase AI Logic Web SDK did not initialize.';
       }
 
-      // 2) Secondary Engine: Serverless Proxy (/api/gemini on Vercel/Node if hosted outside GitHub Pages)
+      // 3) Serverless Proxy (/api/gemini on Vercel/Node if hosted outside GitHub Pages)
       const proxyEndpoint = resolveGeminiProxyEndpoint();
       if (proxyEndpoint) {
         try {
@@ -4376,119 +4473,92 @@
         }
       }
 
-      // 3) Optional Local Key Fallback (only if explicitly entered by developer for offline file:// testing)
-      const userKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
-      if (userKey) {
-        const sysText = 'You are ViralBoost AI, an expert bilingual (Hindi + Hinglish + English) short-form video strategist and social growth engineer for Indian creators.';
-        const promptBody = expectJson
-          ? `Mode: ${contentType}\nPlatform: ${platform}\nTone: ${tone}\nTopic: ${cleanPrompt}\nReturn ONLY valid JSON with keys: {"title":"...","hook":"...","script":"[0-3s HOOK] ...\\n[3-20s BODY] ...\\n[20-30s CTA] ...","cta":"...","hashtags":"#... #...","tips":["..."]}`
-          : cleanPrompt;
-        const contents = history.slice(-6).map(m => ({
-          role: m.sender === 'USER' ? 'user' : 'model',
-          parts: [{ text: String(m.text || '').slice(0, 1200) }]
-        }));
-        contents.push({ role: 'user', parts: [{ text: promptBody }] });
-
-        const cfg = { temperature: 0.85, topP: 0.95, maxOutputTokens: 1200 };
-        if (expectJson) cfg.responseMimeType = 'application/json';
-
-        let r = null;
-        let raw = null;
-        const keyModels = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
-        for (const mName of keyModels) {
-          try {
-            r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mName}:generateContent?key=${encodeURIComponent(userKey)}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: sysText }] },
-                contents,
-                generationConfig: cfg
-              })
-            });
-            raw = await r.json();
-            if (r.ok && raw?.candidates?.[0]?.content?.parts?.[0]?.text) break;
-          } catch (_) {}
-        }
-        if (!r || !r.ok) {
-          throw new Error(raw?.error?.message || 'Gemini API Key Error');
-        }
-        const txt = raw?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        if (txt) {
-          if (!expectJson) {
-            return { ok: true, source: 'LIVE_GEMINI', data: { rawText: txt } };
-          }
-          let parsed;
-          try {
-            parsed = JSON.parse(txt.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
-          } catch (_) {
-            parsed = { title: `🔥 ${cleanPrompt}`, hook: txt.split('\n')[0] || '', script: txt, cta: 'Share & Comment 🔥', hashtags: '#ViralReels #TrendingShorts #ViralBoostAI' };
-          }
-          return {
-            ok: true,
-            source: 'LIVE_GEMINI',
-            data: {
-              title: String(parsed.title || `🔥 ${cleanPrompt}`),
-              hook: String(parsed.hook || ''),
-              script: String(parsed.script || txt),
-              cta: String(parsed.cta || ''),
-              hashtags: String(parsed.hashtags || '#ViralReels #TrendingShorts #ViralBoostAI'),
-              tips: Array.isArray(parsed.tips) ? parsed.tips : [],
-              rawText: txt
-            }
-          };
-        }
-      }
-
-      // Strictly NO offline/demo fallback for general text routes — surface actual live AI error
-      throw new Error(lastErrorMsg || 'Live Gemini AI service unavailable. Check internet connection & App Check.');
+      throw new Error(lastErrorMsg || 'Live Gemini AI service unavailable. Check internet connection or add a Gemini API Key.');
     }
 
-    async function callImagenBackend({ prompt, imageBase64 = '', imageMimeType = 'image/jpeg', aspectRatio = '9:16' }) {
-      let lastImgErr = '';
-      if (window.ViralBoostFirebaseReady) {
-        try { await Promise.race([window.ViralBoostFirebaseReady, new Promise(r => setTimeout(r, 3500))]); } catch (_) {}
-      }
-      if (window.ViralBoostFirebase && typeof window.ViralBoostFirebase.generateImage === 'function') {
-        try {
-          const fbRes = await Promise.race([
-            window.ViralBoostFirebase.generateImage({ prompt, imageBase64, imageMimeType, aspectRatio }),
-            new Promise(r => setTimeout(() => r({ ok: false, error: 'Firebase AI image generation timeout (45s)' }), 45000))
-          ]);
-          if (fbRes && fbRes.ok && fbRes.dataUrl) return fbRes;
-          if (fbRes && fbRes.error) lastImgErr = fbRes.error;
-        } catch (fbErr) {
-          lastImgErr = String(fbErr?.message || fbErr || window.ViralBoostFirebase?.lastAiError || '');
-        }
-      }
-      if (!lastImgErr && window.ViralBoostFirebase?.lastAiError) {
-        lastImgErr = window.ViralBoostFirebase.lastAiError;
-      }
+    function blobToDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read image blob'));
+        reader.readAsDataURL(blob);
+      });
+    }
 
-      // Secondary HTTP proxy (/api/gemini?action=image) if available
-      const proxyEndpoint = resolveGeminiProxyEndpoint();
-      if (proxyEndpoint) {
+    async function fetchPollinationsSceneDataUrl(visualPrompt, sceneIdx = 0) {
+      const compactPrompt = String(visualPrompt || 'Cinematic vertical short reel scene')
+        .replace(/[\r\n]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 320);
+      const finalPrompt = `${compactPrompt}, photorealistic 9:16 vertical cinema frame, dramatic lighting, ultra detailed, no text, no watermark`;
+      const encodedVisualPrompt = encodeURIComponent(finalPrompt);
+      const baseSeed = Math.max(1, Number(sceneIdx) || 0);
+
+      for (const seedAttempt of [baseSeed, baseSeed + 101]) {
+        const pollUrl = `https://image.pollinations.ai/prompt/${encodedVisualPrompt}?width=1080&height=1920&nologo=true&seed=${seedAttempt}`;
+        // 1) CORS fetch -> Data URL (prevents HTML5 canvas tainting during 30FPS captureStream MP4 export)
         try {
-          const resp = await fetch(proxyEndpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'image', prompt, imageBase64, imageMimeType, aspectRatio })
+          const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = controller ? setTimeout(() => controller.abort(), 26000) : null;
+          const resp = await fetch(pollUrl, {
+            mode: 'cors',
+            signal: controller ? controller.signal : undefined
           });
-          const j = await resp.json().catch(() => ({}));
-          if (resp.ok && j && j.ok && j.dataUrl) return j;
-          if (j?.error) lastImgErr = String(j.error);
-        } catch (pErr) {
-          if (!lastImgErr) lastImgErr = String(pErr?.message || pErr || '');
-        }
-      }
+          if (timer) clearTimeout(timer);
+          if (resp.ok) {
+            const blob = await resp.blob();
+            if (blob && blob.size > 1500 && (!blob.type || blob.type.startsWith('image/'))) {
+              const dataUrl = await blobToDataUrl(blob);
+              if (dataUrl.startsWith('data:image/')) {
+                return { ok: true, source: 'FREE_AI_POLLINATIONS', model: 'pollinations-9x16', mimeType: blob.type || 'image/jpeg', dataUrl };
+              }
+            }
+          }
+        } catch (_) {}
 
-      // Optional local key fallback for Nano Banana image generation / photo editing
+        // 2) Fallback anonymous Image load -> 1080x1920 clean offscreen Canvas Data URL
+        try {
+          const imgDataUrl = await new Promise((resolve) => {
+            const img = new Image();
+            let done = false;
+            const finish = (v) => { if (!done) { done = true; resolve(v); } };
+            const t = setTimeout(() => finish(''), 22000);
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+              clearTimeout(t);
+              try {
+                const c = document.createElement('canvas');
+                c.width = 1080;
+                c.height = 1920;
+                const ctx = c.getContext('2d');
+                ctx.drawImage(img, 0, 0, 1080, 1920);
+                finish(c.toDataURL('image/jpeg', 0.90));
+              } catch (_) {
+                finish('');
+              }
+            };
+            img.onerror = () => { clearTimeout(t); finish(''); };
+            img.src = pollUrl;
+          });
+          if (imgDataUrl && imgDataUrl.startsWith('data:image/')) {
+            return { ok: true, source: 'FREE_AI_POLLINATIONS', model: 'pollinations-9x16', mimeType: 'image/jpeg', dataUrl: imgDataUrl };
+          }
+        } catch (_) {}
+      }
+      return { ok: false, error: 'Free AI image endpoint unavailable right now.' };
+    }
+
+    async function callImagenBackend({ prompt, imageBase64 = '', imageMimeType = 'image/jpeg', aspectRatio = '9:16', seed = 1 }) {
+      let lastImgErr = '';
+
+      // 1) Custom Gemini API Key -> Call generativelanguage.googleapis.com directly (completely bypasses Firebase App Check [403])
       const userKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
       if (userKey) {
         const parts = [];
         if (imageBase64) parts.push({ inlineData: { mimeType: imageMimeType || 'image/jpeg', data: imageBase64 } });
         parts.push({ text: prompt });
-        for (const mName of ['gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image', 'gemini-3-pro-image']) {
+        for (const mName of ['gemini-2.5-flash-image', 'gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image', 'gemini-3-pro-image']) {
           for (const useImgConfig of [true, false]) {
             try {
               const genCfg = useImgConfig
@@ -4506,7 +4576,7 @@
               const inline = (d?.candidates?.[0]?.content?.parts || []).find(p => p?.inlineData?.data);
               if (r.ok && inline?.inlineData?.data) {
                 const mime = inline.inlineData.mimeType || 'image/png';
-                return { ok: true, model: mName, mimeType: mime, dataUrl: `data:${mime};base64,${inline.inlineData.data}` };
+                return { ok: true, source: 'GEMINI_KEY', model: mName, mimeType: mime, dataUrl: `data:${mime};base64,${inline.inlineData.data}` };
               }
               if (d?.error?.message) lastImgErr = d.error.message;
               if (r.status !== 400 || !useImgConfig) break;
@@ -4517,9 +4587,56 @@
           }
         }
       }
+
+      // 2) Firebase AI Logic (only when no custom key is saved and Spark tier hasn't already rejected images)
+      if (!userKey) {
+        if (window.ViralBoostFirebaseReady) {
+          try { await Promise.race([window.ViralBoostFirebaseReady, new Promise(r => setTimeout(r, 3500))]); } catch (_) {}
+        }
+        if (
+          window.ViralBoostFirebase &&
+          !window.ViralBoostFirebase.sparkImageBlocked &&
+          typeof window.ViralBoostFirebase.generateImage === 'function'
+        ) {
+          try {
+            const fbRes = await Promise.race([
+              window.ViralBoostFirebase.generateImage({ prompt, imageBase64, imageMimeType, aspectRatio }),
+              new Promise(r => setTimeout(() => r({ ok: false, error: 'timeout' }), 45000))
+            ]);
+            if (fbRes && fbRes.ok && fbRes.dataUrl) return { ...fbRes, source: 'FIREBASE_AI' };
+            if (fbRes && fbRes.error) lastImgErr = fbRes.error;
+          } catch (fbErr) {
+            lastImgErr = String(fbErr?.message || fbErr || '');
+          }
+        }
+      }
+
+      // 3) Secondary HTTP proxy (/api/gemini?action=image) if hosted on Node/Vercel
+      const proxyEndpoint = resolveGeminiProxyEndpoint();
+      if (proxyEndpoint) {
+        try {
+          const resp = await fetch(proxyEndpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'image', prompt, imageBase64, imageMimeType, aspectRatio })
+          });
+          const j = await resp.json().catch(() => ({}));
+          if (resp.ok && j && j.ok && j.dataUrl) return { ...j, source: 'PROXY_AI' };
+          if (j?.error) lastImgErr = String(j.error);
+        } catch (pErr) {
+          if (!lastImgErr) lastImgErr = String(pErr?.message || pErr || '');
+        }
+      }
+
+      // 4) Free Spark-tier automatic 9:16 AI visual generator (Pollinations) — eliminates [403] barriers
+      const freeAiRes = await fetchPollinationsSceneDataUrl(prompt, seed);
+      if (freeAiRes && freeAiRes.ok && freeAiRes.dataUrl) {
+        return freeAiRes;
+      }
+
       return {
         ok: false,
-        error: lastImgErr || 'Live AI image generation unavailable. Enable Firebase Blaze billing or add a Gemini API key in Settings.'
+        error: freeAiRes?.error || 'Could not load AI scene image. Check internet connection or add a Gemini API key in Settings.'
       };
     }
 
@@ -4621,6 +4738,47 @@
     }
 
     async function callStudioScenesBackend(payload) {
+      const userKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+      const motions = ['zoom-in', 'pan-right', 'zoom-out', 'pan-left'];
+
+      // 1) Custom Gemini API Key -> direct REST API (bypasses Firebase App Check [403])
+      if (userKey) {
+        try {
+          const catTitle = `${payload.category.titleHindi || ''} (${payload.category.titleEnglish || 'Reel'})`.trim();
+          const restPrompt = payload.mode === 'photo'
+            ? `Analyze the attached photo and create a 4-scene Hindi/Hinglish 9:16 Reel for "${catTitle}" synced to "${payload.beatName}". Concept: ${payload.topic || 'Viral Reel'}. Return JSON with title, hook, script, voiceoverText, cta, hashtags, and 4 scenes (timeRange, caption, visualPrompt, cameraMotion).`
+            : payload.mode === 'script'
+              ? `Split this Hindi/Hinglish script into 4 timed scenes (0-3s, 3-6s, 6-9s, 9-12s) for "${catTitle}":\n${payload.scriptText}\nReturn JSON with title, hook, script, voiceoverText, cta, hashtags, and 4 scenes (timeRange, caption, visualPrompt in photorealistic English, cameraMotion).`
+              : `Write a viral 4-scene Hindi/Hinglish Reel package for "${catTitle}" synced to "${payload.beatName}" on topic "${payload.topic}". Return JSON with title, hook, script, voiceoverText, cta, hashtags, and 4 scenes (timeRange, caption, visualPrompt in photorealistic English, cameraMotion).`;
+          const keyRes = await callDirectGeminiTextRest({
+            userKey,
+            prompt: restPrompt,
+            platform: 'Instagram Reels & YouTube Shorts',
+            tone: payload.category.titleEnglish,
+            contentType: 'FLOW_4_SCENE_REEL',
+            expectJson: true,
+            imageBase64: payload.mode === 'photo' ? (payload.imageBase64 || '') : '',
+            imageMimeType: payload.imageMimeType || 'image/jpeg'
+          });
+          if (keyRes && keyRes.ok && keyRes.data) {
+            const rawScenes = Array.isArray(keyRes.data.scenes) ? keyRes.data.scenes.slice(0, 4) : [];
+            const lines = String(keyRes.data.script || keyRes.data.title || '').split('\n').map(l => l.trim()).filter(Boolean);
+            const scenes = [0, 1, 2, 3].map(i => {
+              const sc = rawScenes[i] || {};
+              return {
+                timeRange: String(sc.timeRange || `${i * 3}-${(i + 1) * 3}s`),
+                caption: String(sc.caption || lines[i] || keyRes.data.hook || payload.topic).slice(0, 110),
+                visualPrompt: String(sc.visualPrompt || `Photorealistic 9:16 vertical cinematic scene ${i + 1} for ${payload.category.titleEnglish}: ${payload.topic}, natural dramatic lighting`),
+                cameraMotion: motions.includes(sc.cameraMotion) ? sc.cameraMotion : motions[i]
+              };
+            });
+            return { ok: true, source: 'GEMINI_KEY', data: { ...keyRes.data, scenes } };
+          }
+        } catch (keyErr) {
+          console.warn('Direct key studio scenes failed, trying Firebase / Smart Studio:', keyErr?.message || keyErr);
+        }
+      }
+
       if (window.ViralBoostFirebaseReady) {
         try { await Promise.race([window.ViralBoostFirebaseReady, new Promise(r => setTimeout(r, 3500))]); } catch (_) {}
       }
@@ -4632,7 +4790,7 @@
           console.warn('Primary Firebase studio scenes cascade failed, trying HTTP proxy / Smart Studio:', fbErr?.message || fbErr);
         }
       }
-      // Secondary: try HTTP /api/gemini or optional local key via callGeminiBackend
+      // Secondary: try HTTP /api/gemini via callGeminiBackend
       try {
         const fallbackPrompt = payload.mode === 'script'
           ? `Split this user script into a 4-scene Hindi/Hinglish Reel for category "${payload.category.titleEnglish}":\n${payload.scriptText}`
@@ -4644,7 +4802,6 @@
           contentType: 'FLOW_4_SCENE_REEL'
         });
         const lines = String(res.data.script || res.data.title || '').split('\n').map(l => l.trim()).filter(Boolean);
-        const motions = ['zoom-in', 'pan-right', 'zoom-out', 'pan-left'];
         const scenes = [0, 1, 2, 3].map(i => ({
           timeRange: `${i * 3}-${(i + 1) * 3}s`,
           caption: (lines[i] || res.data.hook || res.data.title || payload.topic).slice(0, 95),
@@ -4661,40 +4818,13 @@
           }
         };
       } catch (proxyOrNetErr) {
-        // Non-blocking Smart Studio rescue: never abort video generation on transient 500/network spikes
         return buildResilientStudioScenesFallback(payload);
       }
     }
 
     async function callVeoBackend({ prompt, imageBase64 = '', imageMimeType = 'image/jpeg', aspectRatio = '9:16' }) {
       let lastVeoErr = '';
-      if (window.ViralBoostFirebaseReady) {
-        try { await Promise.race([window.ViralBoostFirebaseReady, new Promise(r => setTimeout(r, 3000))]); } catch (_) {}
-      }
-      // 1) Try Serverless /api/gemini Veo endpoint when deployed on Node/Vercel with server key
-      const proxyEndpoint = resolveGeminiProxyEndpoint();
-      if (proxyEndpoint) {
-        try {
-          const resp = await fetch(proxyEndpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'veo', prompt, imageBase64, imageMimeType, aspectRatio })
-          });
-          const j = await resp.json().catch(() => ({}));
-          if (resp.ok && j && j.ok && j.videoBase64) {
-            const bin = atob(j.videoBase64);
-            const bytes = new Uint8Array(bin.length);
-            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            const mime = j.mimeType || 'video/mp4';
-            const blob = new Blob([bytes], { type: mime });
-            return { ok: true, model: j.model || 'veo', mimeType: mime, videoUrl: URL.createObjectURL(blob) };
-          }
-          if (j?.error) lastVeoErr = String(j.error);
-        } catch (pErr) {
-          lastVeoErr = String(pErr?.message || pErr || '');
-        }
-      }
-      // 2) Direct Gemini API Key Veo fallback (e.g. when running statically on GitHub Pages with a user key)
+      // 1) Custom Gemini API Key -> Direct Google Generative Language REST API for Veo (completely bypasses Firebase App Check [403])
       const userKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
       if (userKey) {
         const veoModels = ['veo-3.0-generate-preview', 'veo-2.0-generate-001'];
@@ -4755,6 +4885,30 @@
           } catch (vErr) {
             lastVeoErr = String(vErr?.message || vErr || lastVeoErr);
           }
+        }
+      }
+
+      // 2) Serverless /api/gemini Veo endpoint when deployed on Node/Vercel with server key
+      const proxyEndpoint = resolveGeminiProxyEndpoint();
+      if (proxyEndpoint) {
+        try {
+          const resp = await fetch(proxyEndpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'veo', prompt, imageBase64, imageMimeType, aspectRatio })
+          });
+          const j = await resp.json().catch(() => ({}));
+          if (resp.ok && j && j.ok && j.videoBase64) {
+            const bin = atob(j.videoBase64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const mime = j.mimeType || 'video/mp4';
+            const blob = new Blob([bytes], { type: mime });
+            return { ok: true, model: j.model || 'veo', mimeType: mime, videoUrl: URL.createObjectURL(blob) };
+          }
+          if (j?.error) lastVeoErr = String(j.error);
+        } catch (pErr) {
+          lastVeoErr = String(pErr?.message || pErr || '');
         }
       }
       return { ok: false, error: lastVeoErr };
@@ -5323,6 +5477,98 @@
       return c.toDataURL('image/jpeg', 0.86);
     }
 
+    function combineAiSceneWithUserPhotoDataUrl(aiImg, photoImg, sceneIdx, cat, scene = {}) {
+      const w = 1080;
+      const h = 1920;
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      const accent = cat?.accent || '#00E5FF';
+      const secondary = cat?.secondary || '#7C3AED';
+
+      ctx.fillStyle = '#05060D';
+      ctx.fillRect(0, 0, w, h);
+
+      // 1) Draw full-bleed crisp 9:16 AI generated scene backdrop
+      if (aiImg && (aiImg.naturalWidth > 0 || aiImg.width > 0)) {
+        const aw = aiImg.naturalWidth || aiImg.width;
+        const ah = aiImg.naturalHeight || aiImg.height;
+        const aScale = Math.max(w / aw, h / ah);
+        const adw = aw * aScale;
+        const adh = ah * aScale;
+        ctx.drawImage(aiImg, (w - adw) / 2, (h - adh) / 2, adw, adh);
+      }
+
+      // Atmospheric depth vignette for cinematic subject separation
+      const bgVig = ctx.createLinearGradient(0, 0, 0, h);
+      bgVig.addColorStop(0, 'rgba(5, 8, 20, 0.35)');
+      bgVig.addColorStop(0.5, 'rgba(5, 8, 20, 0.22)');
+      bgVig.addColorStop(1, 'rgba(5, 8, 20, 0.72)');
+      ctx.fillStyle = bgVig;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2) Composite user's uploaded photo inside a glowing cinema portrait spotlight
+      if (photoImg && (photoImg.naturalWidth > 0 || photoImg.width > 0)) {
+        const pw = photoImg.naturalWidth || photoImg.width;
+        const ph = photoImg.naturalHeight || photoImg.height;
+        const layouts = [
+          { cx: w * 0.50, cy: h * 0.44, bw: w * 0.72, bh: h * 0.44, rot: -0.025, radius: 52 },
+          { cx: w * 0.56, cy: h * 0.43, bw: w * 0.68, bh: h * 0.42, rot: 0.03, radius: 56 },
+          { cx: w * 0.45, cy: h * 0.45, bw: w * 0.70, bh: h * 0.43, rot: -0.03, radius: 48 },
+          { cx: w * 0.50, cy: h * 0.42, bw: w * 0.76, bh: h * 0.46, rot: 0.015, radius: 60 }
+        ];
+        const lyt = layouts[sceneIdx % layouts.length];
+
+        ctx.save();
+        ctx.translate(lyt.cx, lyt.cy);
+        ctx.rotate(lyt.rot);
+
+        // Soft outer neon cinema glow behind subject portrait
+        ctx.shadowColor = sceneIdx % 2 === 0 ? accent : secondary;
+        ctx.shadowBlur = 46;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(-lyt.bw / 2, -lyt.bh / 2, lyt.bw, lyt.bh, lyt.radius);
+        } else {
+          ctx.rect(-lyt.bw / 2, -lyt.bh / 2, lyt.bw, lyt.bh);
+        }
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        ctx.save();
+        ctx.clip();
+        const pScale = Math.max(lyt.bw / pw, lyt.bh / ph) * (1.06 + (sceneIdx % 2) * 0.06);
+        const pdw = pw * pScale;
+        const pdh = ph * pScale;
+        ctx.drawImage(photoImg, -pdw / 2, -pdh * 0.44, pdw, pdh);
+
+        // Subtle rim tint blending photo into AI scene environment
+        const rimGrad = ctx.createLinearGradient(-lyt.bw / 2, -lyt.bh / 2, lyt.bw / 2, lyt.bh / 2);
+        rimGrad.addColorStop(0, accent + '26');
+        rimGrad.addColorStop(0.5, 'rgba(0,0,0,0)');
+        rimGrad.addColorStop(1, secondary + '2E');
+        ctx.fillStyle = rimGrad;
+        ctx.fillRect(-lyt.bw / 2, -lyt.bh / 2, lyt.bw, lyt.bh);
+        ctx.restore();
+
+        // Crisp illuminated border
+        ctx.strokeStyle = sceneIdx % 2 === 0 ? accent + 'CC' : '#FFFFFFAA';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(-lyt.bw / 2, -lyt.bh / 2, lyt.bw, lyt.bh, lyt.radius);
+        } else {
+          ctx.rect(-lyt.bw / 2, -lyt.bh / 2, lyt.bw, lyt.bh);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      return c.toDataURL('image/jpeg', 0.90);
+    }
+
     function generatePhotorealisticSceneBackdropDataUrl(scene = {}, sceneIdx = 0, cat = null) {
       const c = document.createElement('canvas');
       c.width = 720;
@@ -5520,6 +5766,7 @@
         s.progressPct = 58;
         renderOverlay();
 
+        const baseSeed = Math.floor(Date.now() % 90000) + 100;
         const veoPrompt = `${scenes.map((sc, i) => `Scene ${i + 1}: ${sc.visualPrompt || sc.caption}`).join('. ')}. Photorealistic 9:16 vertical short reel, cinematic lighting.`;
         const veoRes = await callVeoBackend({
           prompt: veoPrompt,
@@ -5539,43 +5786,51 @@
           }
           s.coverDataUrl = studioMediaCache.sceneDataUrls[0] || '';
         } else if (mode === 'photo') {
-          // Photo-to-Video: Transform uploaded photo into 4 distinct AI scenes via Nano Banana (image-to-image)
+          // Photo-to-Video: Transform photo via custom Gemini key (gemini-2.5-flash-image) OR combine user's photo with crisp 9:16 Pollinations AI scenes
           const imgResults = await Promise.allSettled(
             scenes.map((sc, idx) =>
               callImagenBackend({
-                prompt: `Transform the exact person from this uploaded photo into Scene ${idx + 1}/4 of a 9:16 vertical cinematic AI video: ${sc.visualPrompt || sc.caption || topic}. Creator command: ${topic}. Keep the person's facial identity recognizable while placing them inside this dynamic action/story environment with dramatic cinema lighting, no text or watermarks.`,
+                prompt: `Transform the person from this uploaded photo into Scene ${idx + 1}/4 of a 9:16 vertical cinematic AI video: ${sc.visualPrompt || sc.caption || topic}. Creator command: ${topic}. Dynamic cinema lighting, photorealistic, no text or watermarks.`,
                 imageBase64: photoBase64,
                 imageMimeType: photoMime,
-                aspectRatio: '9:16'
+                aspectRatio: '9:16',
+                seed: baseSeed + idx
               })
             )
           );
           const photoImg = await preloadStudioCoverForExport(studioMediaCache.uploadedPhotoDataUrl || s.coverDataUrl);
           let aiPhotoSceneCount = 0;
-          let aiImageErr = '';
-          const finalPhotoScenes = scenes.map((sc, idx) => {
+          const finalPhotoScenes = [];
+          for (let idx = 0; idx < scenes.length; idx++) {
+            const sc = scenes[idx];
             const r = imgResults[idx];
             if (r && r.status === 'fulfilled' && r.value && r.value.ok && r.value.dataUrl) {
+              if (r.value.source === 'FREE_AI_POLLINATIONS' && photoImg) {
+                const aiImg = await preloadStudioCoverForExport(r.value.dataUrl);
+                if (aiImg) {
+                  aiPhotoSceneCount++;
+                  finalPhotoScenes.push(combineAiSceneWithUserPhotoDataUrl(aiImg, photoImg, idx, cat, sc));
+                  continue;
+                }
+              }
               aiPhotoSceneCount++;
-              return r.value.dataUrl;
+              finalPhotoScenes.push(r.value.dataUrl);
+            } else {
+              finalPhotoScenes.push(createCinematicPhotoSceneDataUrl(photoImg, idx, cat, sc));
             }
-            if (r && r.status === 'fulfilled' && r.value?.error && !aiImageErr) aiImageErr = r.value.error;
-            if (r && r.status === 'rejected' && !aiImageErr) aiImageErr = String(r.reason?.message || r.reason || '');
-            return createCinematicPhotoSceneDataUrl(photoImg, idx, cat, sc);
-          });
+          }
           studioMediaCache.sceneDataUrls = finalPhotoScenes;
           s.coverDataUrl = finalPhotoScenes[0] || studioMediaCache.uploadedPhotoDataUrl || s.coverDataUrl;
           s.engineUsed = aiPhotoSceneCount > 0 ? 'AI_PHOTO_TO_VIDEO' : 'PHOTO_3D_MOTION';
-          if (aiPhotoSceneCount === 0) {
-            s.errorMsg = `Live AI Photo Transformation failed (${aiImageErr || veoRes?.error || 'Nano Banana / Veo unavailable on Firebase Spark tier'}). Animating your original photo with 3D motion — enable Blaze billing or add a Gemini API key in Settings for full AI scene transformation.`;
-          }
+          s.errorMsg = '';
         } else {
-          // Prompt / Script mode: generate 4 real AI scene stills in parallel via Nano Banana
+          // Prompt / Script mode: generate 4 crisp 9:16 AI scene stills via custom Gemini API key or free Spark-tier Pollinations endpoint
           const imgResults = await Promise.allSettled(
-            scenes.map((sc) =>
+            scenes.map((sc, idx) =>
               callImagenBackend({
                 prompt: `Photorealistic 9:16 vertical film still, 35mm cinema lens, ${sc.visualPrompt || sc.caption || topic}, category ${cat.titleEnglish}, dramatic realistic lighting, no text overlay`,
-                aspectRatio: '9:16'
+                aspectRatio: '9:16',
+                seed: baseSeed + idx
               })
             )
           );
@@ -5594,12 +5849,15 @@
             studioMediaCache.sceneDataUrls = [0, 1, 2, 3].map((i) => validAiUrls[i] || validAiUrls[i % validAiUrls.length]);
             s.coverDataUrl = studioMediaCache.sceneDataUrls[0] || '';
             s.engineUsed = 'IMAGEN_MULTI_SCENE';
+            s.errorMsg = '';
           } else {
             studioMediaCache.sceneDataUrls = [];
             s.coverDataUrl = '';
             s.engineUsed = 'AI_VISUAL_ERROR';
-            const reason = aiImageErr || veoRes?.error || 'Firebase AI image generation requires Blaze billing or a Gemini API key.';
-            s.errorMsg = `${reason} (Firebase project gen-lang-client-0822394015 needs Blaze plan for live Nano Banana AI images, or paste your Gemini API key in Settings to unlock Veo & AI visuals.)`;
+            const sanitizedReason = /403|appcheck|blaze|billing/i.test(aiImageErr)
+              ? 'Could not reach AI image generator. Check your internet connection or paste your Gemini API key in Settings.'
+              : (aiImageErr || 'AI scene image service temporarily unreachable. Please tap Retry.');
+            s.errorMsg = sanitizedReason;
           }
         }
 
@@ -5613,12 +5871,12 @@
         s.progressStage = s.engineUsed === 'VEO_VIDEO'
           ? '3. Google Veo 9:16 MP4 Stream Ready!'
           : s.engineUsed === 'AI_PHOTO_TO_VIDEO'
-            ? '3. Nano Banana AI Photo-to-Video 1080×1920 @ 30FPS Ready!'
+            ? '3. Photo + 4-Scene 1080×1920 @ 30FPS AI Reel Ready!'
             : s.engineUsed === 'AI_VISUAL_ERROR'
-              ? '⚠️ Script & Voice Ready — Live AI Video/Images Failed'
+              ? '⚠️ Script & Voice Ready — Retry AI Visuals'
               : s.engineUsed === 'PHOTO_3D_MOTION'
-                ? '3. 3D Photo Motion Ready (Live AI Visual Transform Failed)'
-                : '3. 4-Scene AI Video 1080×1920 @ 30FPS Ready!';
+                ? '3. 3D Photo Motion 1080×1920 @ 30FPS Ready!'
+                : '3. 4-Scene 1080×1920 @ 30FPS AI Video Ready!';
         s.progressPct = s.engineUsed === 'AI_VISUAL_ERROR' ? 65 : 100;
         state.aiHistory.unshift({
           id: 'ai_' + Date.now(),
@@ -5640,7 +5898,7 @@
         }
 
         if (s.engineUsed === 'AI_VISUAL_ERROR') {
-          showToast('⚠️ Live AI visuals failed — check Blaze billing or add Gemini API key in Settings.', 'error');
+          showToast('⚠️ Could not fetch AI visuals — check connection and tap Retry.', 'error');
         } else {
           const readyLabel = s.engineUsed === 'VEO_VIDEO'
             ? '🎬 Google Veo Native 9:16 Video Ready!'
@@ -7238,7 +7496,11 @@
         }
       };
 
+      bridge.sparkImageBlocked = false;
       bridge.generateImage = async ({ prompt, imageBase64 = "", imageMimeType = "image/jpeg", aspectRatio = "9:16" }) => {
+        if (bridge.sparkImageBlocked) {
+          return { ok: false, sparkBlocked: true, error: bridge.lastAiError || "Spark tier image blocked" };
+        }
         bridge.lastAiError = "";
         const imgPrompt = String(prompt || "Vibrant creator studio artwork");
         const imageModality = FirebaseAI.ResponseModality?.IMAGE || "IMAGE";
@@ -7302,6 +7564,18 @@
                   bridge.lastAiError = String(mErr?.message || mErr || "");
                 }
                 const errLower = bridge.lastAiError.toLowerCase();
+                if (
+                  errLower.includes("403") ||
+                  errLower.includes("appcheck") ||
+                  errLower.includes("app check") ||
+                  errLower.includes("billing") ||
+                  errLower.includes("blaze") ||
+                  errLower.includes("permission") ||
+                  errLower.includes("quota")
+                ) {
+                  bridge.sparkImageBlocked = true;
+                  return { ok: false, sparkBlocked: true, error: bridge.lastAiError };
+                }
                 if (!withAspectCfg || (!errLower.includes("imageconfig") && !errLower.includes("aspectratio") && !errLower.includes("invalid"))) {
                   break;
                 }
