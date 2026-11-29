@@ -1239,6 +1239,85 @@ fun DiamondDashboardScreen(
                     }
                 }
 
+                // =========================================================================
+                // 1C. 24-HOUR PRIORITY FAST WITHDRAWAL STATUS CARD
+                // =========================================================================
+                item {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1F1C)),
+                        border = BorderStroke(
+                            1.2.dp,
+                            Brush.horizontalGradient(listOf(SuccessGreen, GoldAccent))
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("diamond_priority_withdrawal_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "⚡ 24-Hour Priority Fast Withdrawal",
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF6EE7B7)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = if (isVip) {
+                                        "VIP Priority Active 👑: Direct UPI payouts & redemptions are prioritized for 24-hour fast settlement (10 💎 = ₹2 rule)."
+                                    } else {
+                                        "10 💎 = ₹2 value rule active. Upgrade to VIP (or redeem 150 💎) to unlock 24-Hour Priority Fast Withdrawal!"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = Color(0xFFCBD5E1),
+                                    lineHeight = 15.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            if (isVip) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(SuccessGreen.copy(alpha = 0.2f))
+                                        .border(1.dp, SuccessGreen, RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "ACTIVE ✓",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = SuccessGreen
+                                    )
+                                }
+                            } else {
+                                Button(
+                                    onClick = onUpgradeToVip,
+                                    colors = ButtonDefaults.buttonColors(containerColor = VipGold),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.height(38.dp)
+                                ) {
+                                    Text(
+                                        text = "Go VIP ⚡",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.Black
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Live Feedback Banner when an activity is completed
                 lastActionFeedback?.let { feedback ->
                     item {

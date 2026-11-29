@@ -309,7 +309,8 @@ private fun FreeVsVipComparisonCard() {
             ComparisonRow("Ad Experience", "Banners & Interstitials", "100% Ad-Free 🚫")
             ComparisonRow("Output Watermark", "Yes [Watermarked]", "100% Clean")
             ComparisonRow("Gemini Creator AI", "Limited", "Full 24/7 Access 🤖")
-            ComparisonRow("Affiliate Engine (Tag ${MonetizationConstants.AFFILIATE_TAG})", "Locked 🔒", "Full Access ✅")
+            ComparisonRow("Smart Deal & Link Engine", "Locked 🔒", "Full Access ✅")
+            ComparisonRow("Priority Withdrawals", "Standard Queue", "24-Hour Fast Payout ⚡")
             ComparisonRow("VIP Creator Profile Badge", "None", "Gleaming Gold 👑")
         }
     }

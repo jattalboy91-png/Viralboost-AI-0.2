@@ -966,6 +966,16 @@
 
       showInterstitial(reason = 'navigation', onComplete = null) {
         this.init();
+        const safeComplete = () => {
+          const cb = this.pendingInterstitialCallback;
+          this.pendingInterstitialCallback = null;
+          if (this._interstitialFallbackTimer) {
+            clearTimeout(this._interstitialFallbackTimer);
+            this._interstitialFallbackTimer = null;
+          }
+          if (typeof cb === 'function') cb();
+        };
+
         if (state.profile.isVip) {
           if (typeof onComplete === 'function') onComplete();
           return;
@@ -983,9 +993,16 @@
           const fn = bridge.showInterstitial || bridge.showInterstitialAd;
           if (typeof fn === 'function') {
             try {
+              if (this._interstitialFallbackTimer) clearTimeout(this._interstitialFallbackTimer);
+              this._interstitialFallbackTimer = setTimeout(() => {
+                safeComplete();
+              }, 1600);
               fn.call(bridge, CONSTANTS.UNITY_INTERSTITIAL_PLACEMENT, CONSTANTS.UNITY_GAME_ID);
               return;
-            } catch (_) {}
+            } catch (_) {
+              safeComplete();
+              return;
+            }
           }
         }
 
@@ -996,9 +1013,7 @@
               type: 'next',
               name: reason,
               adBreakDone: () => {
-                const cb = this.pendingInterstitialCallback;
-                this.pendingInterstitialCallback = null;
-                if (typeof cb === 'function') cb();
+                safeComplete();
               }
             });
             return;
@@ -1006,13 +1021,15 @@
         }
 
         // Browser mode without active H5 tag: complete cleanly with zero fake countdown modal
-        const cb = this.pendingInterstitialCallback;
-        this.pendingInterstitialCallback = null;
-        if (typeof cb === 'function') cb();
+        safeComplete();
       },
 
       finishInterstitial() {
         closeModal();
+        if (this._interstitialFallbackTimer) {
+          clearTimeout(this._interstitialFallbackTimer);
+          this._interstitialFallbackTimer = null;
+        }
         const cb = this.pendingInterstitialCallback;
         this.pendingInterstitialCallback = null;
         if (typeof cb === 'function') cb();
@@ -1384,20 +1401,35 @@
     // 4. NAVIGATION & OVERLAY CONTROLLER
     // =========================================================================
     function switchTab(tab) {
-      if (activeOverlay) closeOverlay();
-      state.activeTab = tab;
-      saveState();
-      renderApp();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const executeSwitch = () => {
+        if (activeOverlay) closeOverlay();
+        state.activeTab = tab;
+        saveState();
+        renderApp();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+      if (!state.profile.isVip && tab !== state.activeTab) {
+        UnityAdEngine.showInterstitial('navigation', executeSwitch);
+      } else {
+        executeSwitch();
+      }
     }
 
     function openOverlay(name) {
-      activeOverlay = name;
-      const host = document.getElementById('overlay-host');
-      host.classList.remove('hidden');
-      document.body.style.overflow = 'hidden';
-      renderOverlay();
-      host.scrollTop = 0;
+      const executeOpen = () => {
+        activeOverlay = name;
+        const host = document.getElementById('overlay-host');
+        host.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+        renderOverlay();
+        host.scrollTop = 0;
+      };
+      const adTriggeredOverlays = ['oneClickAiStudio', 'diamondDashboard', 'creatorPool', 'reelsHub', 'geminiStudio', 'crossPoster', 'affiliateHub'];
+      if (!state.profile.isVip && adTriggeredOverlays.includes(name)) {
+        UnityAdEngine.showInterstitial('navigation', executeOpen);
+      } else {
+        executeOpen();
+      }
     }
 
     function closeOverlay() {
@@ -2467,7 +2499,7 @@
         <div class="rounded-2xl p-5 bg-gradient-to-br from-violet-900/70 via-[#151236] to-slate-950 border border-amber-400/50 text-center space-y-1.5">
           <div class="w-14 h-14 mx-auto rounded-full bg-amber-400/20 border border-amber-400 flex items-center justify-center text-3xl">👑</div>
           <h2 class="font-display font-extrabold text-xl text-white">${p.isVip ? 'You are a VIP Creator!' : 'ViralBoost VIP Creator Pro'}</h2>
-          <p class="text-xs text-cyan-300 font-semibold">100% Ad-Free • Unlimited AI Generations • Instant UPI Priority</p>
+          <p class="text-xs text-cyan-300 font-semibold">100% Ad-Free • Unlimited AI Generations • 24-Hour Priority Fast Withdrawal ⚡</p>
         </div>
 
         <!-- Diamond Redemption Callout -->
@@ -2491,6 +2523,7 @@
             ['Output Watermark', 'Watermarked', '100% Clean HD'],
             ['Gemini Creator AI', 'Limited', 'Full 24/7 Access 🤖'],
             ['Mega Deals & Smart Links', 'Standard', 'Full Auto-Caption ✅'],
+            ['Priority Withdrawals', 'Standard Queue', '24-Hour Fast Payout ⚡'],
             ['VIP Profile Badge', 'None', 'Gleaming Gold 👑']
           ].map(([f, fr, vp]) => `
             <div class="grid grid-cols-3 text-[11px] py-1.5 border-b border-slate-800/70 last:border-0 items-center">
@@ -3197,6 +3230,24 @@
               </div>
               <button onclick="convertCoinsToDiamonds(100, 5)" class="px-3 py-2 rounded-lg bg-gradient-to-r from-amber-400 to-sky-400 text-slate-950 font-extrabold text-xs shrink-0">100 🪙 → 5 💎</button>
             </div>
+          </div>
+
+          <!-- 24-Hour Priority Fast Withdrawal Status Card -->
+          <div class="rounded-2xl p-3.5 bg-gradient-to-r from-emerald-950/80 via-[#0F172A] to-amber-950/60 border border-emerald-400/60 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-extrabold text-emerald-300">⚡ 24-Hour Priority Fast Withdrawal</span>
+                <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold ${p.isVip ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}">${p.isVip ? 'VIP PRIORITY ACTIVE 👑' : 'STANDARD QUEUE'}</span>
+              </div>
+              <p class="text-[11px] text-slate-300 mt-1 leading-snug">
+                ${p.isVip
+                  ? 'VIP Priority Active: Direct UPI redemptions & creator payouts are prioritized for 24-hour fast settlement (10 💎 = ₹2 value).'
+                  : '10 💎 = ₹2 rule active. Upgrade to VIP (or redeem 150 💎) to unlock 24-Hour Priority Fast Withdrawal!'}
+              </p>
+            </div>
+            ${p.isVip
+              ? '<span class="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400 text-emerald-300 text-[10px] font-extrabold shrink-0">ACTIVE ✓</span>'
+              : `<button onclick="closeOverlay();switchTab('vip')" class="px-3 py-2 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-[11px] shrink-0">Go VIP ⚡</button>`}
           </div>
 
           <!-- Earning Activities Checklist -->

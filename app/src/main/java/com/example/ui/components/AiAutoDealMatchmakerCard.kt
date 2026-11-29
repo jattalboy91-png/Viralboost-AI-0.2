@@ -198,7 +198,7 @@ fun AiAutoDealMatchmakerCard(
                         text = if (hasPersonalLink) {
                             "Your personal affiliate link is attached to all AI video posts and deal broadcasts so viewers buy through your link. The owner master store & viral download footer are preserved in the background for continuous growth."
                         } else {
-                            "You haven't added a personal affiliate link yet. The system automatically attaches the high-converting Owner Master Deal Link (https://bitli.in/Ff4aE3C • EarnKaro: 5665937) with high-conversion urgency captions so your posts convert viewers immediately!"
+                            "You haven't added a personal affiliate link yet. The system automatically attaches the high-converting Verified Partner Deal Link (https://bitli.in/Ff4aE3C) with high-conversion urgency captions so your posts convert viewers immediately!"
                         },
                         fontSize = 11.sp,
                         color = Color(0xFF94A3B8),
@@ -348,7 +348,7 @@ fun AiAutoDealMatchmakerCard(
                         color = Color(0xFF90A4AE)
                     )
                     Text(
-                        text = "EarnKaro: 5665937",
+                        text = "Verified Partner ✓",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = GoldAccent

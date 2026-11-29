@@ -491,7 +491,7 @@ fun HomeReferralRewardBanner(
                     color = Color.White
                 )
                 Text(
-                    text = "• Shopping Hub Affiliate ID: 5665937 | Link: bitli.in/Ff4aE3C",
+                    text = "• Verified Shopping Hub Deals & Rewards Active",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White
                 )
@@ -570,7 +570,7 @@ fun HomeReferralRewardBanner(
 
         // Permanent Affiliate & UPI Lock Footnote
         Text(
-            text = "Note: Retains Master Affiliate Link (${MonetizationConstants.GLOBAL_ADMIN_BITLI_URL}, EarnKaro ID: ${MonetizationConstants.OWNER_EARNKARO_ID}) & Owner UPI (${MonetizationConstants.OWNER_UPI_ID}) in shopping & payout hubs.",
+            text = "Note: Retains Verified Partner Deals & Owner UPI (${MonetizationConstants.OWNER_UPI_ID}) configuration in shopping & payout hubs.",
             fontSize = 9.5.sp,
             color = Color.Gray,
             lineHeight = 13.sp

@@ -2408,7 +2408,7 @@ private fun QuickActionsGrid(
             )
             QuickToolCard(
                 title = "Affiliate Hub",
-                subtitle = "Tag ${MonetizationConstants.AFFILIATE_TAG}",
+                subtitle = "Smart Partner Deals",
                 icon = Icons.Default.MonetizationOn,
                 color = GoldAccent,
                 isLocked = false,
@@ -2949,7 +2949,7 @@ private fun HomeShopsyShoppingPopupBanner(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Dual-Action Shopping Hub | EarnKaro Affiliate ID: 5665937",
+                            text = "Dual-Action Shopping Hub | Verified Partner Deals",
                             fontSize = 10.sp,
                             color = NeonCyan,
                             fontWeight = FontWeight.SemiBold
@@ -3095,7 +3095,7 @@ private fun HomeShopsyShoppingPopupBanner(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Shopsy API Feed • Tag: 5665937 ($apiSyncStatus)",
+                                text = "Shopsy API Feed • Verified Deals ($apiSyncStatus)",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = Color(0xFFC7D2FE)
@@ -3248,7 +3248,7 @@ private fun HomeShopsyShoppingPopupBanner(
 
                                     Button(
                                         onClick = {
-                                            val shareText = "🔥 Check out ${item.title} at ${item.price} (${item.discount}) on Shopsy! Use link: https://bitli.in/Ff4aE3C (EarnKaro Affiliate ID: 5665937)"
+                                            val shareText = "🔥 Check out ${item.title} at ${item.price} (${item.discount}) on Shopsy! Use link: https://bitli.in/Ff4aE3C"
                                             try {
                                                 val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                                     type = "text/plain"
@@ -3297,7 +3297,7 @@ private fun HomeShopsyShoppingPopupBanner(
                     title = { Text("AdMob Interstitial Ad (Order Processing)") },
                     text = {
                         Text(
-                            "📺 [AdMob Sponsored Ad Loaded]\n\nProcessing your Shopsy order for ${pendingOrderProduct?.title ?: "item"} (${pendingOrderProduct?.rating ?: "★ 4.8"})...\n\n✓ ₹50 Welcome Discount Applied\n✓ Free Shipping & Cash on Delivery\n✓ +10 Diamonds 💎 & +15 Coins 🪙 Reward will be credited\n✓ EarnKaro Affiliate ID: 5665937"
+                            "📺 [AdMob Sponsored Ad Loaded]\n\nProcessing your Shopsy order for ${pendingOrderProduct?.title ?: "item"} (${pendingOrderProduct?.rating ?: "★ 4.8"})...\n\n✓ ₹50 Welcome Discount Applied\n✓ Free Shipping & Cash on Delivery\n✓ +10 Diamonds 💎 & +15 Coins 🪙 Reward will be credited\n✓ Verified Partner Deal Applied"
                         )
                     },
                     confirmButton = {
@@ -3406,7 +3406,7 @@ private fun HomeAffiliateHubBanner(
                         .border(1.dp, BrandPurple, RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Text("TAG: $affiliateTag", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
+                    Text("VERIFIED DEALS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = GoldAccent)
                 }
             }
 

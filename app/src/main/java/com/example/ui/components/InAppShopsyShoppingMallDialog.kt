@@ -468,7 +468,7 @@ fun InAppShopsyShoppingMallDialog(
                                         )
                                     }
                                     Text(
-                                        text = "Dual-Action Shopping Hub • EarnKaro ID: 5665937",
+                                        text = "Dual-Action Shopping Hub • Verified Deals",
                                         fontSize = 9.5.sp,
                                         color = DiamondCyan
                                     )
