@@ -288,7 +288,7 @@ private fun FallbackBannerBox(
     val subtitleText = if (isUnity) {
         "Unity Ads [$unityGameId] • Placement: $unityPlacementId • Turn #$requestTurn"
     } else {
-        "Google AdMob Banner • Unit: ${admobUnitId.takeLast(10)} • Turn #$requestTurn"
+        "Unity Ads Banner • Placement: $unityPlacementId • Turn #$requestTurn"
     }
 
     Row(

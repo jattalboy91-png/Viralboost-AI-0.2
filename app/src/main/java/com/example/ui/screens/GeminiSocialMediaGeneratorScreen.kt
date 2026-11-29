@@ -1345,7 +1345,7 @@ private fun GeminiStudioInterstitialAdModal(
                         text = if (isUnitySelected) {
                             "📺 Unity Interstitial Ad ($unityPlacementId)"
                         } else {
-                            "📺 Google AdMob Interstitial Ad"
+                            "📺 Unity Ads Interstitial Ad"
                         },
                         fontSize = 17.sp,
                         fontWeight = FontWeight.ExtraBold,

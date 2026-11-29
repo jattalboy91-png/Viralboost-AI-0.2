@@ -3294,10 +3294,10 @@ private fun HomeShopsyShoppingPopupBanner(
             if (showOrderConfirmAdModal) {
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = {},
-                    title = { Text("AdMob Interstitial Ad (Order Processing)") },
+                    title = { Text("Unity Interstitial Ad (Order Processing)") },
                     text = {
                         Text(
-                            "📺 [AdMob Sponsored Ad Loaded]\n\nProcessing your Shopsy order for ${pendingOrderProduct?.title ?: "item"} (${pendingOrderProduct?.rating ?: "★ 4.8"})...\n\n✓ ₹50 Welcome Discount Applied\n✓ Free Shipping & Cash on Delivery\n✓ +10 Diamonds 💎 & +15 Coins 🪙 Reward will be credited\n✓ Verified Partner Deal Applied"
+                            "📺 [Unity Ads Sponsored Ad]\n\nProcessing your Shopsy order for ${pendingOrderProduct?.title ?: "item"} (${pendingOrderProduct?.rating ?: "★ 4.8"})...\n\n✓ ₹50 Welcome Discount Applied\n✓ Free Shipping & Cash on Delivery\n✓ +10 Diamonds 💎 & +15 Coins 🪙 Reward will be credited\n✓ Verified Partner Deal Applied"
                         )
                     },
                     confirmButton = {

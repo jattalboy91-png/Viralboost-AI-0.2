@@ -1925,7 +1925,7 @@ private fun DiamondWalletInterstitialAdModal(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = "📺 Google AdMob Interstitial Ad",
+                        text = "📺 Unity Ads Interstitial Ad",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White,

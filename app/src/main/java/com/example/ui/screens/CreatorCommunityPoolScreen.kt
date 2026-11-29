@@ -1447,7 +1447,7 @@ private fun CreatorPoolInterstitialAdModal(
 
                 // Bottom info
                 Text(
-                    text = "Google AdMob Verified Interstitial • Upgrade to VIP for 100% Ad-Free Experience",
+                    text = "Unity Ads Verified Interstitial • Upgrade to VIP for 100% Ad-Free Experience",
                     color = Color(0xFF94A3B8),
                     fontSize = 11.sp,
                     textAlign = TextAlign.Center

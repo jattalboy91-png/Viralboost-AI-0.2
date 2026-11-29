@@ -316,7 +316,7 @@ fun WelcomeBonusAdModal(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "📺 [AdMob Sponsored Ad Loaded]\n\nWatching ad to credit your ₹${bonusAmountRupees.toInt()} bonus.",
+                            text = "📺 [Unity Ads Sponsored Ad]\n\nWatching ad to credit your ₹${bonusAmountRupees.toInt()} bonus.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White,
                             textAlign = TextAlign.Center,
@@ -325,7 +325,7 @@ fun WelcomeBonusAdModal(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "Unity Game ID: $unityGameId ($unityPlacementId) • Ad Unit: ca-app-pub-3940256099942544/1033173712",
+                            text = "Unity Game ID: $unityGameId ($unityPlacementId)",
                             fontSize = 10.sp,
                             color = Color.Gray,
                             textAlign = TextAlign.Center

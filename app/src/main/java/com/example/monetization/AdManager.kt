@@ -77,10 +77,10 @@ data class MediationTelemetryState(
     val bannerRequestsServed: Int = 0,
     val interstitialRequestsServed: Int = 0,
     val rewardedRequestsServed: Int = 0,
-    val lastBannerNetwork: AdNetwork = AdNetwork.ADMOB,
-    val lastInterstitialNetwork: AdNetwork = AdNetwork.ADMOB,
-    val lastRewardedNetwork: AdNetwork = AdNetwork.ADMOB,
-    val lastMediationLog: String = "Smart AdMob + Unity Ads (800427608) Mediation Ready"
+    val lastBannerNetwork: AdNetwork = AdNetwork.UNITY_ADS,
+    val lastInterstitialNetwork: AdNetwork = AdNetwork.UNITY_ADS,
+    val lastRewardedNetwork: AdNetwork = AdNetwork.UNITY_ADS,
+    val lastMediationLog: String = "Unity Ads (800427608) Primary Active"
 ) {
     val admobActive: Boolean get() = isAdMobActive
     val unityActive: Boolean get() = isUnityAdsActive
@@ -231,9 +231,9 @@ object AdManager {
         val appContext = context.applicationContext ?: context
         val resolvedGameId = unityGameId.trim().ifBlank { activeUnityGameId.ifBlank { MonetizationConstants.UNITY_GAME_ID } }
         activeUnityGameId = resolvedGameId
-        initializeAdMobSdk(appContext)
         initializeUnityAdsSdk(appContext, resolvedGameId, testMode)
-        syncTelemetry("Initialized AdMob + Unity Ads (Game ID: $resolvedGameId)")
+        initializeAdMobSdk(appContext)
+        syncTelemetry("Unity Ads (Game ID: $resolvedGameId) Primary Initialized")
     }
 
     /**
@@ -352,8 +352,10 @@ object AdManager {
                         isUnityAdsActive = true
                         unityConsecutiveFailures.set(0)
                         syncTelemetry("Unity Ads ($cleanGameId) Initialized & Active")
-                        loadUnityInterstitial()
-                        loadUnityRewarded()
+                        loadUnityInterstitial(activeUnityInterstitialPlacementId)
+                        loadUnityInterstitial("BP_Interstitial_Android")
+                        loadUnityRewarded(activeUnityRewardedPlacementId)
+                        loadUnityRewarded("BP_Rewarded_Android")
                     }
 
                     override fun onInitializationFailed(
@@ -475,29 +477,22 @@ object AdManager {
         val note: String
 
         when {
-            isAdMobActive && isUnityAdsActive -> {
-                // Both networks active -> strict 1:1 fair rotation (Odd = AdMob, Even = Unity Ads)
-                chosenNetwork = if (counter % 2 == 1) AdNetwork.ADMOB else AdNetwork.UNITY_ADS
-                isFallback = false
-                note = "Smart Rotation Turn #$counter (${chosenNetwork.displayName})"
-            }
-            !isAdMobActive && isUnityAdsActive -> {
-                // AdMob inactive/restricted -> Bypass AdMob and serve Unity Ads exclusively
+            isUnityAdsActive -> {
+                // Unity Ads is #1 Primary across all placements
                 chosenNetwork = AdNetwork.UNITY_ADS
-                isFallback = true
-                note = "AdMob Bypassed -> Exclusive Unity Ads ($activeUnityGameId)"
+                isFallback = false
+                note = "Unity Ads Primary ($activeUnityGameId)"
             }
-            isAdMobActive && !isUnityAdsActive -> {
-                // Unity Ads inactive/restricted -> Bypass Unity Ads and serve AdMob exclusively
+            isAdMobActive -> {
+                // Silent background AdMob fallback only when Unity Ads is unavailable
                 chosenNetwork = AdNetwork.ADMOB
                 isFallback = true
-                note = "Unity Ads Bypassed -> Exclusive Google AdMob"
+                note = "Silent Secondary Fallback Active"
             }
             else -> {
-                // Both had errors (e.g., offline): still rotate between Unity Ads & AdMob for permanent fallback UI
-                chosenNetwork = if (counter % 2 == 1) AdNetwork.UNITY_ADS else AdNetwork.ADMOB
+                chosenNetwork = AdNetwork.UNITY_ADS
                 isFallback = true
-                note = "Offline/Safe Resilience Mode (${chosenNetwork.displayName})"
+                note = "Unity Ads Primary Resilience ($activeUnityGameId)"
             }
         }
 
@@ -1270,6 +1265,191 @@ object AdManager {
         _totalUnityRewardedAdsWatched.value += 1
         _totalUnityRewardedDiamondsEarned.value += diamonds.coerceAtLeast(1)
         _unityRewardedStatus.value = UnityRewardedAdStatus.REWARD_GRANTED
+    }
+
+    /**
+     * WebView & App-Entry Unity Primary Interstitial:
+     * 1. Attempts Unity Ads (passed placement -> alternate BP_Interstitial_Android / Interstitial_Android).
+     * 2. Silently falls back to cached AdMob Interstitial in the background ONLY if Unity fails.
+     * 3. Never displays fake test/AdMob popups; completes cleanly so navigation never stalls.
+     */
+    fun showUnityPrimaryInterstitial(
+        activity: Activity,
+        placementId: String = activeUnityInterstitialPlacementId,
+        onFinished: (shown: Boolean, errorMessage: String?) -> Unit
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) {
+            onFinished(false, "Activity unavailable")
+            return
+        }
+        if (!isUnityAdsInitialized) {
+            initialize(activity.applicationContext, activeUnityGameId, false)
+        }
+        val primary = placementId.trim().ifBlank { MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID }
+        val alternate = if (primary == "Interstitial_Android") "BP_Interstitial_Android" else "Interstitial_Android"
+
+        activity.runOnUiThread {
+            if (isRunningOnEmulator()) {
+                onFinished(false, "Emulator no fill")
+                return@runOnUiThread
+            }
+            tryShowUnityInterstitialDirect(
+                activity = activity,
+                unityPlacementId = primary,
+                onComplete = { onFinished(true, null) },
+                onFailed = {
+                    tryShowUnityInterstitialDirect(
+                        activity = activity,
+                        unityPlacementId = alternate,
+                        onComplete = { onFinished(true, null) },
+                        onFailed = {
+                            val silentAdMob = admobInterstitialAd
+                            if (isAdMobActive && silentAdMob != null) {
+                                silentAdMob.fullScreenContentCallback = object : FullScreenContentCallback() {
+                                    override fun onAdDismissedFullScreenContent() {
+                                        admobInterstitialAd = null
+                                        reportNetworkSuccess(AdNetwork.ADMOB, AdFormat.INTERSTITIAL)
+                                        loadAdMobInterstitial(activity, activeAdMobInterstitialUnitId)
+                                        onFinished(true, null)
+                                    }
+
+                                    override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                                        admobInterstitialAd = null
+                                        loadAdMobInterstitial(activity, activeAdMobInterstitialUnitId)
+                                        onFinished(false, error.message)
+                                    }
+                                }
+                                try {
+                                    silentAdMob.show(activity)
+                                } catch (e: Throwable) {
+                                    onFinished(false, e.message)
+                                }
+                            } else {
+                                loadAdMobInterstitial(activity, activeAdMobInterstitialUnitId)
+                                onFinished(false, "No ad fill available right now")
+                            }
+                        }
+                    )
+                }
+            )
+        }
+    }
+
+    /**
+     * WebView Unity Primary Rewarded:
+     * 1. Attempts Unity Ads (passed placement -> alternate BP_Rewarded_Android / Rewarded_Android).
+     * 2. Credits reward ONLY when UnityAdsShowCompletionState.COMPLETED fires.
+     * 3. Silently falls back to cached AdMob Rewarded ONLY if Unity fails to fill, never faking rewards.
+     */
+    fun showUnityPrimaryRewarded(
+        activity: Activity,
+        placementId: String = activeUnityRewardedPlacementId,
+        onResult: (completed: Boolean, skipped: Boolean, errorMessage: String?) -> Unit
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) {
+            onResult(false, false, "Activity unavailable")
+            return
+        }
+        if (!isUnityAdsInitialized) {
+            initialize(activity.applicationContext, activeUnityGameId, false)
+        }
+        val primary = placementId.trim().ifBlank { MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID }
+        val alternate = if (primary == "Rewarded_Android") "BP_Rewarded_Android" else "Rewarded_Android"
+
+        fun showUnityExact(targetPlacement: String, onNotAvailable: (String?) -> Unit) {
+            try {
+                if (!UnityAds.isInitialized) {
+                    initializeUnityAdsSdk(activity.applicationContext, activeUnityGameId, false)
+                    onNotAvailable("Unity Ads initializing, please retry in a moment")
+                    return
+                }
+                UnityAds.show(
+                    activity,
+                    targetPlacement,
+                    UnityAdsShowOptions(),
+                    object : IUnityAdsShowListener {
+                        override fun onUnityAdsShowStart(placementId: String?) {
+                            isUnityRewardedLoaded = false
+                            _unityRewardedStatus.value = UnityRewardedAdStatus.PLAYING
+                            reportNetworkSuccess(AdNetwork.UNITY_ADS, AdFormat.REWARDED)
+                        }
+
+                        override fun onUnityAdsShowClick(placementId: String?) {}
+
+                        override fun onUnityAdsShowComplete(
+                            placementId: String?,
+                            state: UnityAds.UnityAdsShowCompletionState?
+                        ) {
+                            isUnityRewardedLoaded = false
+                            loadUnityRewarded(targetPlacement)
+                            if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
+                                _unityRewardedStatus.value = UnityRewardedAdStatus.REWARD_GRANTED
+                                recordUnityRewardedDiamondGrant(MonetizationConstants.REWARDED_AD_DIAMOND_REWARD)
+                                onResult(true, false, null)
+                            } else {
+                                _unityRewardedStatus.value = UnityRewardedAdStatus.READY
+                                onResult(false, true, null)
+                            }
+                        }
+
+                        override fun onUnityAdsShowFailure(
+                            placementId: String?,
+                            error: UnityAds.UnityAdsShowError?,
+                            message: String?
+                        ) {
+                            isUnityRewardedLoaded = false
+                            reportNetworkFailure(AdNetwork.UNITY_ADS, AdFormat.REWARDED, "$error: $message")
+                            loadUnityRewarded(targetPlacement)
+                            onNotAvailable(message ?: error?.name ?: "Unity rewarded unavailable")
+                        }
+                    }
+                )
+            } catch (e: Throwable) {
+                onNotAvailable(e.message)
+            }
+        }
+
+        activity.runOnUiThread {
+            if (isRunningOnEmulator()) {
+                onResult(false, false, "Rewarded ad unavailable on emulator")
+                return@runOnUiThread
+            }
+            showUnityExact(primary) { firstErr ->
+                showUnityExact(alternate) { secondErr ->
+                    val silentAdMob = admobRewardedAd
+                    if (isAdMobActive && silentAdMob != null) {
+                        var earned = false
+                        silentAdMob.fullScreenContentCallback = object : FullScreenContentCallback() {
+                            override fun onAdDismissedFullScreenContent() {
+                                admobRewardedAd = null
+                                loadAdMobRewarded(activity, activeAdMobRewardedUnitId)
+                                if (!earned) {
+                                    onResult(false, true, null)
+                                }
+                            }
+
+                            override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                                admobRewardedAd = null
+                                loadAdMobRewarded(activity, activeAdMobRewardedUnitId)
+                                onResult(false, false, error.message)
+                            }
+                        }
+                        try {
+                            silentAdMob.show(activity) {
+                                earned = true
+                                reportNetworkSuccess(AdNetwork.ADMOB, AdFormat.REWARDED)
+                                onResult(true, false, null)
+                            }
+                        } catch (e: Throwable) {
+                            onResult(false, false, e.message ?: secondErr ?: firstErr)
+                        }
+                    } else {
+                        loadAdMobRewarded(activity, activeAdMobRewardedUnitId)
+                        onResult(false, false, secondErr ?: firstErr ?: "No rewarded ad available right now")
+                    }
+                }
+            }
+        }
     }
 
     private fun syncTelemetry(logMessage: String) {

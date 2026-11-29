@@ -21,9 +21,9 @@ object MonetizationConstants {
 
     // 2B. Unity Ads Production Credentials (Game ID: 800427608)
     const val UNITY_GAME_ID = "800427608"
-    const val UNITY_BANNER_PLACEMENT_ID = "BP_Banner_Android"
-    const val UNITY_INTERSTITIAL_PLACEMENT_ID = "BP_Interstitial_Android"
-    const val UNITY_REWARDED_PLACEMENT_ID = "BP_Rewarded_Android"
+    const val UNITY_BANNER_PLACEMENT_ID = "Banner_Android"
+    const val UNITY_INTERSTITIAL_PLACEMENT_ID = "Interstitial_Android"
+    const val UNITY_REWARDED_PLACEMENT_ID = "Rewarded_Android"
 
     // 3. Creator Affiliate Tag
     const val AFFILIATE_TAG = "5665937"

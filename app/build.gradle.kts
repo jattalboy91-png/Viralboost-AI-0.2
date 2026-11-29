@@ -70,6 +70,20 @@ android {
   }
 }
 
+tasks.register<Copy>("syncRootHtmlAsset") {
+  from("${rootDir}/index.html")
+  into("${projectDir}/src/main/assets")
+}
+
+tasks.register<Copy>("syncPublicIconAsset") {
+  from("${rootDir}/public/viralboost-icon.jpg")
+  into("${projectDir}/src/main/assets/public")
+}
+
+tasks.named("preBuild") {
+  dependsOn("syncRootHtmlAsset", "syncPublicIconAsset")
+}
+
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
 secrets {

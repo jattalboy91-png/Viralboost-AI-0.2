@@ -996,7 +996,7 @@
               if (this._interstitialFallbackTimer) clearTimeout(this._interstitialFallbackTimer);
               this._interstitialFallbackTimer = setTimeout(() => {
                 safeComplete();
-              }, 1600);
+              }, 12000);
               fn.call(bridge, CONSTANTS.UNITY_INTERSTITIAL_PLACEMENT, CONSTANTS.UNITY_GAME_ID);
               return;
             } catch (_) {
@@ -1226,22 +1226,22 @@
       }
       const appShell = document.getElementById('app');
       const adDock = document.getElementById('ad-dock-container');
+      const isApk = UnityAdEngine.isNativeApk();
       if (appShell) {
-        appShell.classList.toggle('pb-40', !p.isVip);
-        appShell.classList.toggle('pb-24', Boolean(p.isVip));
+        appShell.classList.toggle('pb-40', !p.isVip && !isApk);
+        appShell.classList.toggle('pb-24', Boolean(p.isVip || isApk));
       }
       if (adDock) {
-        if (p.isVip) {
+        UnityAdEngine.syncBanner();
+        if (p.isVip || isApk) {
           adDock.innerHTML = '';
         } else {
-          UnityAdEngine.syncBanner();
           const hasWebTag = Boolean((appConfigState.webAdTagUrl || '').trim());
-          const isApk = UnityAdEngine.isNativeApk();
           adDock.innerHTML = `
             <div id="viralboost-web-banner-ad" data-unity-game="${escapeHtml(CONSTANTS.UNITY_GAME_ID)}" data-unity-placement="${escapeHtml(CONSTANTS.UNITY_BANNER_PLACEMENT)}" class="pointer-events-auto max-w-lg md:max-w-3xl lg:max-w-5xl mx-auto rounded-xl bg-[#0D1326]/95 backdrop-blur-md border border-cyan-500/40 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10.5px] shadow-xl">
               <div class="flex items-center gap-1.5 min-w-0">
-                <span class="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-extrabold text-[9px] shrink-0">${isApk ? `UNITY ${escapeHtml(CONSTANTS.UNITY_GAME_ID)}` : 'WEB AD SLOT'}</span>
-                <span class="text-slate-200 font-semibold truncate">${isApk ? `Live Unity Banner (${escapeHtml(CONSTANTS.UNITY_BANNER_PLACEMENT)})` : (hasWebTag ? 'Live Web Ad Network Active' : 'Get Android APK for Native Unity Ads or Go VIP')}</span>
+                <span class="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-extrabold text-[9px] shrink-0">WEB AD SLOT</span>
+                <span class="text-slate-200 font-semibold truncate">${hasWebTag ? 'Live Web Ad Network Active' : 'Get Android APK for Native Unity Ads or Go VIP'}</span>
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 <button onclick="watchRewardedBoost()" class="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 font-extrabold text-[10px]">Earn +5 💎</button>
@@ -1302,6 +1302,14 @@
     }
 
     function shareContent(title, text, url) {
+      const nativeMedia = window.AndroidMediaBridge;
+      if (nativeMedia && typeof nativeMedia.shareText === 'function') {
+        try {
+          const fullText = url ? `${text}\n${url}` : text;
+          nativeMedia.shareText(String(title || 'ViralBoost AI'), String(fullText || ''));
+          return;
+        } catch (_) {}
+      }
       if (navigator.share) {
         navigator.share({ title, text, url: url || window.location.href }).catch(() => {
           copyText(`${title}\n\n${text}`, 'Viral Post Copied for Sharing!');
@@ -1460,6 +1468,23 @@
     document.getElementById('modal-host').addEventListener('click', (e) => {
       if (e.target.id === 'modal-host') closeModal();
     });
+
+    window.handleAndroidBackPress = function() {
+      const modalHost = document.getElementById('modal-host');
+      if (modalHost && !modalHost.classList.contains('hidden')) {
+        closeModal();
+        return 'handled';
+      }
+      if (activeOverlay) {
+        closeOverlay();
+        return 'handled';
+      }
+      if (isUserAuthenticated() && state.activeTab !== 'home') {
+        switchTab('home');
+        return 'handled';
+      }
+      return 'exit';
+    };
 
     // =========================================================================
     // 5. MANDATORY REAL FIREBASE SIGN-UP GATE & MAIN 6-TAB SCREEN RENDERER
@@ -2577,6 +2602,15 @@
           <button onclick="redeemDiamondsForVip(150)" class="px-3 py-2 rounded-xl bg-sky-400 text-slate-950 font-extrabold text-xs shrink-0">Redeem</button>
         </div>
 
+        ${!p.isVip ? `
+        <div class="rounded-2xl p-4 bg-[#181230] border border-amber-400/50 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-display font-extrabold text-sm text-amber-300">🎁 Free 1-Day VIP via Unity Ad</div>
+            <div class="text-[11px] text-slate-300">Watch a verified Unity Rewarded Ad to unlock 1-Day VIP + 5 💎</div>
+          </div>
+          <button onclick="unlockVipTrialWithRewardedAd()" class="px-3 py-2 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-xs shrink-0">Watch Ad → 1-Day VIP</button>
+        </div>` : ''}
+
         <!-- Tier Comparison Table -->
         <div class="rounded-2xl p-4 app-card space-y-2">
           <h3 class="font-display font-bold text-sm mb-2">Tier Comparison (Free vs VIP)</h3>
@@ -3195,8 +3229,8 @@
                   </div>
                   <video src="${exportedReelUrl}" controls playsinline class="w-full max-h-52 rounded-xl bg-black"></video>
                   <div class="grid grid-cols-2 gap-2">
-                    <a href="${exportedReelUrl}" download="viralboost-reel-${Date.now()}.${escapeHtml(exportedReelExt)}" class="py-2 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs text-center">⬇ Download .${escapeHtml(exportedReelExt)}</a>
-                    <button onclick="shareExportedReelFile()" class="py-2 rounded-xl bg-cyan-400 text-slate-950 font-extrabold text-xs">📤 Share Video</button>
+                    <button type="button" onclick="downloadExportedReel()" class="py-2 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs text-center">⬇ Download .${escapeHtml(exportedReelExt)}</button>
+                    <button type="button" onclick="shareExportedReelFile()" class="py-2 rounded-xl bg-cyan-400 text-slate-950 font-extrabold text-xs">📤 Share Video</button>
                   </div>
                 </div>` : ''}
             </div>
@@ -5475,16 +5509,60 @@
       }
     }
 
+    function blobToDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read exported video'));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function downloadExportedReel() {
+      if (!exportedReelBlob && !exportedReelUrl) return;
+      const ext = exportedReelExt === 'mp4' ? 'mp4' : 'webm';
+      const fileName = `viralboost-reel-${Date.now()}.${ext}`;
+      const mimeType = ext === 'mp4' ? 'video/mp4' : 'video/webm';
+      const nativeMedia = window.AndroidMediaBridge;
+      if (nativeMedia && typeof nativeMedia.saveVideoBase64 === 'function' && exportedReelBlob) {
+        try {
+          const dataUrl = await blobToDataUrl(exportedReelBlob);
+          nativeMedia.saveVideoBase64(dataUrl, fileName, mimeType);
+          return;
+        } catch (_) {}
+      }
+      const a = document.createElement('a');
+      a.href = exportedReelUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast(`⬇ Saving ${fileName}...`, 'success');
+    }
+
     async function shareExportedReelFile() {
       if (!exportedReelBlob) return;
       const s = state.aiStudioState;
       const caption = buildSmartAffiliateCaption(s.title, s.hashtags, s.script);
+      const ext = exportedReelExt === 'mp4' ? 'mp4' : 'webm';
+      const mimeType = ext === 'mp4' ? 'video/mp4' : 'video/webm';
+      const fileName = `viralboost-reel-${Date.now()}.${ext}`;
+      const nativeMedia = window.AndroidMediaBridge;
+      if (nativeMedia && typeof nativeMedia.shareVideoBase64 === 'function') {
+        try {
+          const dataUrl = await blobToDataUrl(exportedReelBlob);
+          nativeMedia.shareVideoBase64(dataUrl, fileName, mimeType, s.title || 'ViralBoost AI Reel', caption);
+          creditRewards(0, CONSTANTS.AFFILIATE_SHARE_COINS, 'Shared Rendered Video File', s.title, 'SHARE');
+          if (!state.profile.isVip) UnityAdEngine.showInterstitial('media_action');
+          return;
+        } catch (_) {}
+      }
       try {
-        const mimeType = exportedReelExt === 'mp4' ? 'video/mp4' : 'video/webm';
-        const file = new File([exportedReelBlob], `viralboost-reel-${Date.now()}.${exportedReelExt}`, { type: mimeType });
+        const file = new File([exportedReelBlob], fileName, { type: mimeType });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({ title: s.title, text: caption, files: [file] });
           creditRewards(0, CONSTANTS.AFFILIATE_SHARE_COINS, 'Shared Rendered Video File', s.title, 'SHARE');
+          if (!state.profile.isVip) UnityAdEngine.showInterstitial('media_action');
           return;
         }
       } catch (_) {}
@@ -6198,6 +6276,7 @@
       const full = buildSmartAffiliateCaption(s.title, s.hashtags, s.script);
       creditRewards(0, CONSTANTS.AFFILIATE_SHARE_COINS, 'Shared 1-Click AI Reel', s.title, 'SHARE');
       shareContent(s.title, full, CONSTANTS.APP_URL);
+      if (!state.profile.isVip) UnityAdEngine.showInterstitial('media_action');
     }
 
     // -------------------------------------------------------------------------
@@ -6219,6 +6298,7 @@
       saveState();
       if (activeOverlay) renderOverlay(); else renderApp();
       showToast(`🎬 Video loaded: ${file.name}`, 'success');
+      if (!state.profile.isVip) UnityAdEngine.showInterstitial('media_action');
     }
 
     async function runHeroAiAnalyzer() {
@@ -6294,6 +6374,7 @@
       closeModal();
       if (activeOverlay) renderOverlay(); else renderApp();
       showToast(connected ? '✅ Platform Connected & Synced to Firestore!' : 'Platform Disconnected.', connected ? 'success' : 'info');
+      if (connected && !state.profile.isVip) UnityAdEngine.showInterstitial('connect_platform');
     }
 
     function disconnectChannelModal(channelId) {
@@ -6326,6 +6407,7 @@
           </div>
         </div>
       `);
+      if (!state.profile.isVip) UnityAdEngine.showInterstitial('media_action');
     }
 
     let isAffiliateBroadcasting = false;
@@ -7068,6 +7150,7 @@
           if (el) el.value = '';
         });
         showToast('🚀 Published live to Cloud Firestore Viral Reels Hub!', 'success');
+        if (!state.profile.isVip) UnityAdEngine.showInterstitial('media_action');
       } catch (err) {
         showToast(`⚠️ Publish Reel Error: ${err.message}`, 'error');
       }
