@@ -67,9 +67,9 @@ import com.example.ui.theme.VipGold
 fun LeaderboardScreen(
     userProfile: UserProfile?,
     creators: List<LeaderboardCreator>,
-    bannerAdUnitId: String = MonetizationConstants.ADMOB_BANNER_UNIT_ID,
-    nativeAdUnitId: String = MonetizationConstants.ADMOB_NATIVE_UNIT_ID,
-    nativeVideoAdUnitId: String = MonetizationConstants.ADMOB_NATIVE_VIDEO_UNIT_ID,
+    bannerAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
+    nativeAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
+    nativeVideoAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
     modifier: Modifier = Modifier
 ) {
     val profile = userProfile ?: UserProfile()
@@ -325,7 +325,7 @@ fun LeaderboardScreen(
             item {
                 UniversalMediatedAdDock(
                     isVip = profile.isVip,
-                    admobBannerUnitId = bannerAdUnitId,
+                    unityBannerPlacementId = bannerAdUnitId,
                     featureLabel = "Creator Leaderboard"
                 )
             }

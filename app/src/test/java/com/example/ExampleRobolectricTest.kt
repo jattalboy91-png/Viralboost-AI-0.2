@@ -157,29 +157,34 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `test app config room db persistence survives and updates ad units`() = runTest {
+  fun `test app config room db persistence survives and updates unity ad placements`() = runTest {
     val initialConfig = repository.getAppConfigOnce()
-    assertEquals(com.example.monetization.MonetizationConstants.ADMOB_PUBLISHER_APP_ID, initialConfig.admobPublisherId)
+    assertEquals(MonetizationConstants.UNITY_GAME_ID, initialConfig.unityGameId)
+    assertEquals(MonetizationConstants.UNITY_BANNER_PLACEMENT_ID, initialConfig.unityBannerPlacementId)
+    assertEquals(MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID, initialConfig.unityInterstitialPlacementId)
+    assertEquals(MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID, initialConfig.unityRewardedPlacementId)
+    assertEquals(false, initialConfig.unityTestMode)
+    assertTrue(initialConfig.unityAdsEnabled)
 
     val customConfig = initialConfig.copy(
-      admobPublisherId = "pub-1234567890",
-      admobBannerUnitId = "ca-app-pub-99999/banner1",
-      admobInterstitialUnitId = "ca-app-pub-99999/interstitial1",
-      admobRewardedUnitId = "ca-app-pub-99999/rewarded1",
-      admobNativeUnitId = "ca-app-pub-99999/native1",
-      admobNativeVideoUnitId = "ca-app-pub-99999/nativevideo1",
+      unityGameId = "999888777",
+      unityBannerPlacementId = "Custom_BP_Banner",
+      unityInterstitialPlacementId = "Custom_BP_Interstitial",
+      unityRewardedPlacementId = "Custom_BP_Rewarded",
+      unityTestMode = false,
+      unityAdsEnabled = true,
       ownerUpiId = "customowner@upi",
       affiliateTag = "998877"
     )
     repository.saveAppConfig(customConfig)
 
     val savedConfig = repository.getAppConfigOnce()
-    assertEquals("pub-1234567890", savedConfig.admobPublisherId)
-    assertEquals("ca-app-pub-99999/banner1", savedConfig.admobBannerUnitId)
-    assertEquals("ca-app-pub-99999/interstitial1", savedConfig.admobInterstitialUnitId)
-    assertEquals("ca-app-pub-99999/rewarded1", savedConfig.admobRewardedUnitId)
-    assertEquals("ca-app-pub-99999/native1", savedConfig.admobNativeUnitId)
-    assertEquals("ca-app-pub-99999/nativevideo1", savedConfig.admobNativeVideoUnitId)
+    assertEquals("999888777", savedConfig.unityGameId)
+    assertEquals("Custom_BP_Banner", savedConfig.unityBannerPlacementId)
+    assertEquals("Custom_BP_Interstitial", savedConfig.unityInterstitialPlacementId)
+    assertEquals("Custom_BP_Rewarded", savedConfig.unityRewardedPlacementId)
+    assertEquals(false, savedConfig.unityTestMode)
+    assertTrue(savedConfig.unityAdsEnabled)
     assertEquals("customowner@upi", savedConfig.ownerUpiId)
     assertEquals("998877", savedConfig.affiliateTag)
   }
@@ -315,9 +320,9 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `test go viral push notification and milestone admob triggers`() {
+  fun `test go viral push notification and milestone unity interstitial triggers`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
-    
+
     // Test push notification dispatch without crashes
     ReferralNotificationHelper.showPostReadyToGoViralNotification(context)
 
@@ -331,36 +336,17 @@ class ExampleRobolectricTest {
     )
     assertTrue(milestoneExecuted)
 
-    // Test Milestone Interstitial fallback for non-VIP in test/emulator environment
-    var fallbackTriggered = false
-    var fallbackCompleted = false
+    // Test Milestone Interstitial completion callback for non-VIP
+    var nonVipCompleted = false
     AdManager.triggerMilestoneInterstitial(
         context = context,
         isVip = false,
         milestoneName = "Video Cross-Posting - Milestone 2: Post to Go Viral",
-        onShowInterstitialFallback = { onDismiss: () -> Unit ->
-            fallbackTriggered = true
-            onDismiss()
-        },
         onComplete = {
-            fallbackCompleted = true
+            nonVipCompleted = true
         }
     )
-    assertTrue(fallbackTriggered)
-    assertTrue(fallbackCompleted)
-
-    // Test Milestone Interstitial for Daily Streak Claim
-    var streakAdTriggered = false
-    AdManager.triggerMilestoneInterstitial(
-        context = context,
-        isVip = false,
-        milestoneName = "Daily Streak Claim Milestone",
-        onShowInterstitialFallback = { onDismiss: () -> Unit ->
-            streakAdTriggered = true
-            onDismiss()
-        }
-    )
-    assertTrue(streakAdTriggered)
+    assertTrue(nonVipCompleted)
 
     // Verify Owner UPI configuration preserved
     assertEquals("Amit2653@ptyes", MonetizationConstants.OWNER_UPI_ID)
@@ -446,23 +432,20 @@ class ExampleRobolectricTest {
     assertEquals(coinsBefore + 100, afterClaimProfile.coins)
     assertEquals(diamondsBefore + 2, afterClaimProfile.diamonds)
 
-    // 4. Test Post-Signup Milestone AdMob trigger
+    // 4. Test Post-Signup Milestone Unity trigger
     val context = ApplicationProvider.getApplicationContext<Context>()
-    var milestoneAdTriggered = false
+    var milestoneAdCompleted = false
     AdManager.triggerMilestoneInterstitial(
         context = context,
         isVip = false,
         milestoneName = "Post-Signup Daily Reward Claim Milestone",
-        onShowInterstitialFallback = { onDismiss: () -> Unit ->
-            milestoneAdTriggered = true
-            onDismiss()
-        }
+        onComplete = { milestoneAdCompleted = true }
     )
-    assertTrue(milestoneAdTriggered)
+    assertTrue(milestoneAdCompleted)
   }
 
   @Test
-  fun `test in-app shopsy shopping mall reward crediting and admob triggers`() = runTest {
+  fun `test in-app shopsy shopping mall reward crediting and unity triggers`() = runTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val current = repository.getProfileOnce()
     val initialDiamonds = current.diamonds
@@ -476,7 +459,7 @@ class ExampleRobolectricTest {
     assertEquals(initialDiamonds + 4, updated.diamonds)
     assertEquals(initialCoins + 10, updated.coins)
 
-    // 2. Test Shopsy AdMob Triggers (Search bar, Order Now, Deal Share, 10-15s Mall Open, 5s Detail)
+    // 2. Test Shopsy Unity Triggers (Search bar, Order Now, Deal Share, 10-15s Mall Open, 5s Detail)
     val triggers = listOf(
         "Shopsy Shopping - 10-15s Mall Opening Ad",
         "Shopsy Shopping - Search Bar Click",
@@ -486,17 +469,14 @@ class ExampleRobolectricTest {
     )
 
     for (trigger in triggers) {
-        var adFired = false
+        var adCompleted = false
         AdManager.triggerMilestoneInterstitial(
             context = context,
             isVip = false,
             milestoneName = trigger,
-            onShowInterstitialFallback = { onDismiss: () -> Unit ->
-                adFired = true
-                onDismiss()
-            }
+            onComplete = { adCompleted = true }
         )
-        assertTrue("AdMob trigger failed for: $trigger", adFired)
+        assertTrue("Unity trigger completion failed for: $trigger", adCompleted)
     }
 
     // 3. Verify Shopsy links to owner master affiliate link (https://bitli.in/Ff4aE3C / EarnKaro ID: 5665937)
@@ -534,7 +514,7 @@ class ExampleRobolectricTest {
     assertEquals(initialDiamonds + 4, afterReward.diamonds)
     assertEquals(initialCoins + 10, afterReward.coins)
 
-    // 4. Verify all shopping AdMob triggers including Direct App Launch
+    // 4. Verify all shopping Unity triggers including Direct App Launch
     val allShoppingTriggers = listOf(
         "Shopsy Shopping - Direct App Launch",
         "Shopsy Shopping - 10-15s Mall Opening Ad",
@@ -545,17 +525,14 @@ class ExampleRobolectricTest {
     )
 
     for (trigger in allShoppingTriggers) {
-      var fired = false
+      var completed = false
       AdManager.triggerMilestoneInterstitial(
           context = context,
           isVip = false,
           milestoneName = trigger,
-          onShowInterstitialFallback = { onDismiss: () -> Unit ->
-              fired = true
-              onDismiss()
-          }
+          onComplete = { completed = true }
       )
-      assertTrue("AdMob trigger should fire for: $trigger", fired)
+      assertTrue("Unity trigger should complete for: $trigger", completed)
     }
   }
 
@@ -814,69 +791,40 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun smartAdMobAndUnityAdsMediation_rotatesAndFallsBackCorrectly() {
+  fun pureUnityAdsLiveConfig_persistsAndSelectsUnityPlacements() {
     val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
-    // 1. Verify exact Unity Ads credentials
+    // 1. Verify exact Unity Ads Live Production credentials
     assertEquals("800427608", MonetizationConstants.UNITY_GAME_ID)
-    assertEquals("BP_Banner_Android", MonetizationConstants.UNITY_BANNER_PLACEMENT_ID)
-    assertEquals("BP_Interstitial_Android", MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID)
-    assertEquals("BP_Rewarded_Android", MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID)
+    assertEquals("Banner_Android", MonetizationConstants.UNITY_BANNER_PLACEMENT_ID)
+    assertEquals("Interstitial_Android", MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID)
+    assertEquals("Rewarded_Android", MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID)
+    assertEquals(false, MonetizationConstants.UNITY_TEST_MODE)
+    assertTrue(MonetizationConstants.UNITY_ADS_ENABLED)
 
-    // 2. Initialize both Google Mobile Ads SDK and Unity Ads SDK
+    // 2. Initialize Unity Ads & verify saved SharedPreferences config
+    AdManager.loadSavedConfig(context)
     AdManager.initialize(context, MonetizationConstants.UNITY_GAME_ID, false)
     AdManager.resetMediationCounters()
-    assertTrue(AdManager.isAdMobActive)
     assertTrue(AdManager.isUnityAdsActive)
+    assertEquals(false, AdManager.activeUnityTestMode)
 
-    // 3. Both networks active -> Rotate 1:1 for Banner, Interstitial, and Rewarded
-    val bannerReq1 = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.BANNER)
-    val bannerReq2 = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.BANNER)
-    assertEquals(com.example.monetization.AdNetwork.ADMOB, bannerReq1.network)
-    assertEquals(MonetizationConstants.ADMOB_BANNER_UNIT_ID, bannerReq1.unitOrPlacementId)
-    assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, bannerReq2.network)
-    assertEquals("BP_Banner_Android", bannerReq2.unitOrPlacementId)
+    // 3. Banner, Interstitial, and Rewarded resolve to standard standalone Unity placements
+    val bannerReq = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.BANNER)
+    assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, bannerReq.network)
+    assertEquals("800427608", bannerReq.unityGameId)
+    assertEquals("Banner_Android", bannerReq.unitOrPlacementId)
 
-    val interstitialReq1 = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.INTERSTITIAL)
-    val interstitialReq2 = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.INTERSTITIAL)
-    assertEquals(com.example.monetization.AdNetwork.ADMOB, interstitialReq1.network)
-    assertEquals(MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID, interstitialReq1.unitOrPlacementId)
-    assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, interstitialReq2.network)
-    assertEquals("BP_Interstitial_Android", interstitialReq2.unitOrPlacementId)
+    val interstitialReq = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.INTERSTITIAL)
+    assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, interstitialReq.network)
+    assertEquals("800427608", interstitialReq.unityGameId)
+    assertEquals("Interstitial_Android", interstitialReq.unitOrPlacementId)
 
-    val rewardedReq1 = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.REWARDED)
-    val rewardedReq2 = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.REWARDED)
-    assertEquals(com.example.monetization.AdNetwork.ADMOB, rewardedReq1.network)
-    assertEquals(MonetizationConstants.ADMOB_REWARDED_UNIT_ID, rewardedReq1.unitOrPlacementId)
-    assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, rewardedReq2.network)
-    assertEquals("BP_Rewarded_Android", rewardedReq2.unitOrPlacementId)
+    val rewardedReq = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.REWARDED)
+    assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, rewardedReq.network)
+    assertEquals("800427608", rewardedReq.unityGameId)
+    assertEquals("Rewarded_Android", rewardedReq.unitOrPlacementId)
 
-    // 4. AdMob inactive, Unity Ads active -> Bypass AdMob and serve Unity Ads exclusively
-    AdManager.setNetworkActiveState(adMobActive = false, unityAdsActive = true)
-    repeat(3) {
-      val b = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.BANNER)
-      val i = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.INTERSTITIAL)
-      val r = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.REWARDED)
-      assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, b.network)
-      assertEquals("BP_Banner_Android", b.unitOrPlacementId)
-      assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, i.network)
-      assertEquals("BP_Interstitial_Android", i.unitOrPlacementId)
-      assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, r.network)
-      assertEquals("BP_Rewarded_Android", r.unitOrPlacementId)
-    }
-
-    // 5. Unity Ads inactive, AdMob active -> Bypass Unity Ads and serve AdMob exclusively
-    AdManager.setNetworkActiveState(adMobActive = true, unityAdsActive = false)
-    repeat(3) {
-      val b = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.BANNER)
-      val i = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.INTERSTITIAL)
-      val r = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.REWARDED)
-      assertEquals(com.example.monetization.AdNetwork.ADMOB, b.network)
-      assertEquals(com.example.monetization.AdNetwork.ADMOB, i.network)
-      assertEquals(com.example.monetization.AdNetwork.ADMOB, r.network)
-    }
-
-    // Restore both active
     AdManager.resetMediationCounters()
   }
 

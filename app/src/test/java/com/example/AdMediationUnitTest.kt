@@ -11,66 +11,47 @@ import org.junit.Test
 class AdMediationUnitTest {
 
     @Test
-    fun verifyUnityAdsAndAdMobCredentialsAndSmartMediation() {
-        // 1. Verify exact Unity Ads credentials
+    fun verifyPureUnityAdsCredentialsAndLiveConfig() {
+        // 1. Verify exact Unity Ads Live Production credentials (non-bidding standalone placements)
         assertEquals("800427608", MonetizationConstants.UNITY_GAME_ID)
-        assertEquals("BP_Banner_Android", MonetizationConstants.UNITY_BANNER_PLACEMENT_ID)
-        assertEquals("BP_Interstitial_Android", MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID)
-        assertEquals("BP_Rewarded_Android", MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID)
+        assertEquals("Banner_Android", MonetizationConstants.UNITY_BANNER_PLACEMENT_ID)
+        assertEquals("Interstitial_Android", MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID)
+        assertEquals("Rewarded_Android", MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID)
+        assertEquals(false, MonetizationConstants.UNITY_TEST_MODE)
+        assertTrue(MonetizationConstants.UNITY_ADS_ENABLED)
 
-        // 2. Reset mediation state with both networks active
+        // 1b. Verify header-bidding BP_* placements auto-normalize to standalone placements
+        assertEquals("Banner_Android", AdManager.normalizeStandalonePlacement("BP_Banner_Android", AdFormat.BANNER))
+        assertEquals("Interstitial_Android", AdManager.normalizeStandalonePlacement("BP_Interstitial_Android", AdFormat.INTERSTITIAL))
+        assertEquals("Rewarded_Android", AdManager.normalizeStandalonePlacement("BP_Rewarded_Android", AdFormat.REWARDED))
+
+        // 2. Reset telemetry counters and verify Unity Ads is exclusively active
         AdManager.resetMediationCounters()
-        assertTrue(AdManager.isAdMobActive)
+        assertTrue(AdManager.isUnityAdsActive)
+        assertEquals(false, AdManager.activeUnityTestMode)
+
+        // 3. Banner, Interstitial, and Rewarded decisions strictly select Unity Ads
+        val bannerDecision = AdManager.selectNextMediatedAd(AdFormat.BANNER)
+        assertEquals(AdNetwork.UNITY_ADS, bannerDecision.network)
+        assertEquals("800427608", bannerDecision.unityGameId)
+        assertEquals("Banner_Android", bannerDecision.unitOrPlacementId)
+
+        val interstitialDecision = AdManager.selectNextMediatedAd(AdFormat.INTERSTITIAL)
+        assertEquals(AdNetwork.UNITY_ADS, interstitialDecision.network)
+        assertEquals("800427608", interstitialDecision.unityGameId)
+        assertEquals("Interstitial_Android", interstitialDecision.unitOrPlacementId)
+
+        val rewardedDecision = AdManager.selectNextMediatedAd(AdFormat.REWARDED)
+        assertEquals(AdNetwork.UNITY_ADS, rewardedDecision.network)
+        assertEquals("800427608", rewardedDecision.unityGameId)
+        assertEquals("Rewarded_Android", rewardedDecision.unitOrPlacementId)
+
+        // 4. Pausing Unity Ads updates live state cleanly and restoring resumes active state
+        AdManager.setUnityAdsEnabled(false)
+        assertEquals(false, AdManager.isUnityAdsActive)
+        AdManager.setUnityAdsEnabled(true)
         assertTrue(AdManager.isUnityAdsActive)
 
-        // 3. Both networks active -> Rotate 1:1 (Request 1 = AdMob, Request 2 = Unity Ads)
-        val banner1 = AdManager.selectNextMediatedAd(AdFormat.BANNER)
-        val banner2 = AdManager.selectNextMediatedAd(AdFormat.BANNER)
-        assertEquals(AdNetwork.ADMOB, banner1.network)
-        assertEquals(MonetizationConstants.ADMOB_BANNER_UNIT_ID, banner1.unitOrPlacementId)
-        assertEquals(AdNetwork.UNITY_ADS, banner2.network)
-        assertEquals("BP_Banner_Android", banner2.unitOrPlacementId)
-
-        val interstitial1 = AdManager.selectNextMediatedAd(AdFormat.INTERSTITIAL)
-        val interstitial2 = AdManager.selectNextMediatedAd(AdFormat.INTERSTITIAL)
-        assertEquals(AdNetwork.ADMOB, interstitial1.network)
-        assertEquals(MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID, interstitial1.unitOrPlacementId)
-        assertEquals(AdNetwork.UNITY_ADS, interstitial2.network)
-        assertEquals("BP_Interstitial_Android", interstitial2.unitOrPlacementId)
-
-        val rewarded1 = AdManager.selectNextMediatedAd(AdFormat.REWARDED)
-        val rewarded2 = AdManager.selectNextMediatedAd(AdFormat.REWARDED)
-        assertEquals(AdNetwork.ADMOB, rewarded1.network)
-        assertEquals(MonetizationConstants.ADMOB_REWARDED_UNIT_ID, rewarded1.unitOrPlacementId)
-        assertEquals(AdNetwork.UNITY_ADS, rewarded2.network)
-        assertEquals("BP_Rewarded_Android", rewarded2.unitOrPlacementId)
-
-        // 4. AdMob inactive, Unity Ads active -> Bypass AdMob and serve Unity Ads exclusively
-        AdManager.setNetworkActiveState(adMobActive = false, unityAdsActive = true)
-        repeat(3) {
-            val b = AdManager.selectNextMediatedAd(AdFormat.BANNER)
-            val i = AdManager.selectNextMediatedAd(AdFormat.INTERSTITIAL)
-            val r = AdManager.selectNextMediatedAd(AdFormat.REWARDED)
-            assertEquals(AdNetwork.UNITY_ADS, b.network)
-            assertEquals("BP_Banner_Android", b.unitOrPlacementId)
-            assertEquals(AdNetwork.UNITY_ADS, i.network)
-            assertEquals("BP_Interstitial_Android", i.unitOrPlacementId)
-            assertEquals(AdNetwork.UNITY_ADS, r.network)
-            assertEquals("BP_Rewarded_Android", r.unitOrPlacementId)
-        }
-
-        // 5. Unity Ads inactive, AdMob active -> Bypass Unity Ads and serve AdMob exclusively
-        AdManager.setNetworkActiveState(adMobActive = true, unityAdsActive = false)
-        repeat(3) {
-            val b = AdManager.selectNextMediatedAd(AdFormat.BANNER)
-            val i = AdManager.selectNextMediatedAd(AdFormat.INTERSTITIAL)
-            val r = AdManager.selectNextMediatedAd(AdFormat.REWARDED)
-            assertEquals(AdNetwork.ADMOB, b.network)
-            assertEquals(AdNetwork.ADMOB, i.network)
-            assertEquals(AdNetwork.ADMOB, r.network)
-        }
-
-        // Restore default active state
         AdManager.resetMediationCounters()
     }
 
@@ -78,16 +59,20 @@ class AdMediationUnitTest {
     fun verifyDynamicRoomDbUnityConfigSyncAndFallback() {
         val defaultConfig = com.example.data.local.AppConfig()
         assertEquals("800427608", defaultConfig.unityGameId)
-        assertEquals("BP_Banner_Android", defaultConfig.unityBannerPlacementId)
-        assertEquals("BP_Interstitial_Android", defaultConfig.unityInterstitialPlacementId)
-        assertEquals("BP_Rewarded_Android", defaultConfig.unityRewardedPlacementId)
+        assertEquals("Banner_Android", defaultConfig.unityBannerPlacementId)
+        assertEquals("Interstitial_Android", defaultConfig.unityInterstitialPlacementId)
+        assertEquals("Rewarded_Android", defaultConfig.unityRewardedPlacementId)
+        assertEquals(false, defaultConfig.unityTestMode)
+        assertTrue(defaultConfig.unityAdsEnabled)
 
         // Simulate owner editing and saving custom Unity Ads credentials in Admin Panel -> Room DB
         val customConfig = defaultConfig.copy(
             unityGameId = "900555111",
             unityBannerPlacementId = "Custom_Banner_Placement",
             unityInterstitialPlacementId = "Custom_Interstitial_Placement",
-            unityRewardedPlacementId = "Custom_Rewarded_Placement"
+            unityRewardedPlacementId = "Custom_Rewarded_Placement",
+            unityTestMode = false,
+            unityAdsEnabled = true
         )
         AdManager.syncCredentialsFromConfig(customConfig, null)
         AdManager.resetMediationCounters()
@@ -97,20 +82,16 @@ class AdMediationUnitTest {
         assertEquals("Custom_Interstitial_Placement", AdManager.activeUnityInterstitialPlacementId)
         assertEquals("Custom_Rewarded_Placement", AdManager.activeUnityRewardedPlacementId)
 
-        // Request 1 = AdMob, Request 2 = Unity Ads (must pick up dynamic custom IDs!)
-        AdManager.selectNextMediatedAd(AdFormat.BANNER)
         val unityBannerDecision = AdManager.selectNextMediatedAd(AdFormat.BANNER)
         assertEquals(AdNetwork.UNITY_ADS, unityBannerDecision.network)
         assertEquals("900555111", unityBannerDecision.unityGameId)
         assertEquals("Custom_Banner_Placement", unityBannerDecision.unitOrPlacementId)
 
-        AdManager.selectNextMediatedAd(AdFormat.INTERSTITIAL)
         val unityInterstitialDecision = AdManager.selectNextMediatedAd(AdFormat.INTERSTITIAL)
         assertEquals(AdNetwork.UNITY_ADS, unityInterstitialDecision.network)
         assertEquals("900555111", unityInterstitialDecision.unityGameId)
         assertEquals("Custom_Interstitial_Placement", unityInterstitialDecision.unitOrPlacementId)
 
-        AdManager.selectNextMediatedAd(AdFormat.REWARDED)
         val unityRewardedDecision = AdManager.selectNextMediatedAd(AdFormat.REWARDED)
         assertEquals(AdNetwork.UNITY_ADS, unityRewardedDecision.network)
         assertEquals("900555111", unityRewardedDecision.unityGameId)

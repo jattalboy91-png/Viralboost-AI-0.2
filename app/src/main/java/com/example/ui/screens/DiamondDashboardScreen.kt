@@ -216,7 +216,7 @@ fun DiamondDashboardScreen(
                 context = context,
                 isVip = false,
                 milestoneName = "Diamond Wallet: $reason",
-                interstitialUnitId = appConfig.admobInterstitialUnitId,
+                unityPlacementId = appConfig.unityInterstitialPlacementId,
                 onShowInterstitialFallback = {
                     pendingMovementAction = action
                     showMovementInterstitialAd = true
@@ -354,7 +354,7 @@ fun DiamondDashboardScreen(
         if (activityContext != null) {
             AdManager.showRewardedAd(
                 activity = activityContext,
-                rewardedUnitId = appConfig.admobRewardedUnitId,
+                unityPlacementId = appConfig.unityRewardedPlacementId,
                 onUserEarnedReward = {
                     onWatchRewardedAd()
                     onRewardEarned(appConfig.rewardedAdPayout, 15)
@@ -368,7 +368,7 @@ fun DiamondDashboardScreen(
                         0,
                         DiamondTransactionEntry(
                             id = "session_ad_${System.currentTimeMillis()}",
-                            title = "AdMob Rewarded Video Ad Payout",
+                            title = "Unity Rewarded Video Ad Payout",
                             subtitle = "Watched sponsored video ad (+15 Coins bonus)",
                             amountDiamonds = appConfig.rewardedAdPayout,
                             bonusCoins = 15,
@@ -698,9 +698,7 @@ fun DiamondDashboardScreen(
                     }
                     com.example.ui.components.UniversalMediatedAdDock(
                         isVip = false,
-                        admobBannerUnitId = appConfig.admobBannerUnitId,
                         unityBannerPlacementId = appConfig.unityBannerPlacementId,
-                        admobRewardedUnitId = appConfig.admobRewardedUnitId,
                         unityRewardedPlacementId = appConfig.unityRewardedPlacementId,
                         featureLabel = "Diamond Wallet Dashboard",
                         onRewardEarned = { diamonds, coins ->
@@ -1856,9 +1854,9 @@ private fun DiamondWalletInterstitialAdModal(
                             ) {
                                 Text(
                                     text = if (isUnity) {
-                                        "Unity Ads [800427608] • BP_Interstitial_Android"
+                                        "Unity Ads [800427608] • ${decision.unitOrPlacementId.ifBlank { "Interstitial_Android" }}"
                                     } else {
-                                        "AdMob Interstitial Ad"
+                                        "Unity Interstitial Ad"
                                     },
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -2086,9 +2084,9 @@ private fun DiamondWalletRewardedAdModal(
                         ) {
                             Text(
                                 text = if (isUnity) {
-                                    "Unity Ads [800427608] • BP_Rewarded_Android"
+                                    "Unity Ads [800427608] • ${decision.unitOrPlacementId.ifBlank { "Rewarded_Android" }}"
                                 } else {
-                                    "AdMob Rewarded Video Ad"
+                                    "Unity Rewarded Video Ad"
                                 },
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.ExtraBold,

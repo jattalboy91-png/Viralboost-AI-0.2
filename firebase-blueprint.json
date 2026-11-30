@@ -96,18 +96,16 @@
     },
     "AppConfig": {
       "title": "AppConfig",
-      "description": "Global remotely editable monetization, Unity Ads, AdMob, web ad tag, affiliate, and welcome bonus settings (appConfig/settings).",
+      "description": "Global remotely editable monetization, Unity Ads (Game ID 800427608, testMode=false), web ad tag, affiliate, and welcome bonus settings (appConfig/settings).",
       "type": "object",
       "properties": {
         "unityGameId": { "type": "string", "description": "Primary Unity Ads Game ID (e.g. 800427608)" },
-        "unityBannerPlacementId": { "type": "string", "description": "Unity Banner Placement ID (e.g. BP_Banner_Android)" },
-        "unityInterstitialPlacementId": { "type": "string", "description": "Unity Interstitial Placement ID (e.g. BP_Interstitial_Android)" },
-        "unityRewardedPlacementId": { "type": "string", "description": "Unity Rewarded Placement ID (e.g. BP_Rewarded_Android)" },
+        "unityBannerPlacementId": { "type": "string", "description": "Unity Banner Placement ID (e.g. Banner_Android)" },
+        "unityInterstitialPlacementId": { "type": "string", "description": "Unity Interstitial Placement ID (e.g. Interstitial_Android)" },
+        "unityRewardedPlacementId": { "type": "string", "description": "Unity Rewarded Placement ID (e.g. Rewarded_Android)" },
+        "unityTestMode": { "type": "boolean", "description": "Unity Ads testMode flag (false for Live Production)" },
+        "unityAdsEnabled": { "type": "boolean", "description": "Enable/pause live Unity Ads serving" },
         "webAdTagUrl": { "type": "string", "description": "Optional external Web Ad Script or VAST/Banner Tag URL" },
-        "admobAppId": { "type": "string", "description": "Optional secondary AdMob App ID" },
-        "admobBannerId": { "type": "string", "description": "Optional secondary AdMob Banner ID" },
-        "admobInterstitialId": { "type": "string", "description": "Optional secondary AdMob Interstitial ID" },
-        "admobRewardedId": { "type": "string", "description": "Optional secondary AdMob Rewarded ID" },
         "affiliateTag": { "type": "string", "description": "Global affiliate tag (e.g. 5665937)" },
         "welcomeBonusRupees": { "type": "integer", "description": "Welcome bonus amount in INR" },
         "updatedAt": { "type": "integer", "description": "Last admin save epoch millis" }
@@ -186,7 +184,7 @@
       {
         "path": "/appConfig/{configId}",
         "entity": "AppConfig",
-        "description": "Global editable app, Unity Ads, AdMob, and affiliate settings (appConfig/settings)."
+        "description": "Global editable app, Unity Ads, and affiliate settings (appConfig/settings)."
       },
       {
         "path": "/communityCreators/{creatorId}",

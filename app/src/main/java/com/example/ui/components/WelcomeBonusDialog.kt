@@ -244,7 +244,6 @@ fun WelcomeBonusAdModal(
     LaunchedEffect(Unit) {
         com.example.monetization.AdManager.selectNextMediatedAd(
             format = com.example.monetization.AdFormat.INTERSTITIAL,
-            admobUnitId = com.example.monetization.AdManager.activeInterstitialAdUnitId,
             unityPlacementId = com.example.monetization.AdManager.activeUnityInterstitialPlacementId
         )
     }

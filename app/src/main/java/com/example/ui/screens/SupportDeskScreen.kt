@@ -74,8 +74,8 @@ import java.util.Locale
 fun SupportDeskScreen(
     userProfile: UserProfile?,
     tickets: List<SupportTicket>,
-    bannerAdUnitId: String = MonetizationConstants.ADMOB_BANNER_UNIT_ID,
-    nativeAdUnitId: String = MonetizationConstants.ADMOB_NATIVE_UNIT_ID,
+    bannerAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
+    nativeAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
     onSubmitTicket: (subject: String, category: String, message: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -298,7 +298,7 @@ fun SupportDeskScreen(
             item {
                 UniversalMediatedAdDock(
                     isVip = profile.isVip,
-                    admobBannerUnitId = bannerAdUnitId,
+                    unityBannerPlacementId = bannerAdUnitId,
                     featureLabel = "Help Desk & Support"
                 )
             }

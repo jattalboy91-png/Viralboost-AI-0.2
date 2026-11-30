@@ -73,7 +73,7 @@ fun UniversalEcommerceProductLinkCard(
     affiliateTag: String = MonetizationConstants.AFFILIATE_TAG,
     downloadUrl: String = MonetizationConstants.OFFICIAL_STORE_DOWNLOAD_URL,
     isVip: Boolean = false,
-    interstitialUnitId: String = MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID,
+    interstitialUnitId: String = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID,
     connectedChannelsCount: Int = 4,
     onBroadcastSuccess: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -91,7 +91,7 @@ fun UniversalEcommerceProductLinkCard(
 
     if (showMilestoneAdDialog) {
         InterstitialAdDialog(
-            interstitialUnitId = interstitialUnitId,
+            unityPlacementId = interstitialUnitId,
             onDismiss = {
                 showMilestoneAdDialog = false
                 val action = pendingDismissAction
@@ -218,7 +218,7 @@ fun UniversalEcommerceProductLinkCard(
                             context = context,
                             isVip = isVip,
                             milestoneName = "Affiliate Hub - Milestone 1: Link Entered",
-                            interstitialUnitId = interstitialUnitId,
+                            unityPlacementId = interstitialUnitId,
                             onShowInterstitialFallback = { onDismiss ->
                                 pendingDismissAction = onDismiss
                                 showMilestoneAdDialog = true
@@ -258,7 +258,7 @@ fun UniversalEcommerceProductLinkCard(
                                             context = context,
                                             isVip = isVip,
                                             milestoneName = "Affiliate Hub - Milestone 1: Link Pasted",
-                                            interstitialUnitId = interstitialUnitId,
+                                            unityPlacementId = interstitialUnitId,
                                             onShowInterstitialFallback = { onDismiss ->
                                                 pendingDismissAction = onDismiss
                                                 showMilestoneAdDialog = true
@@ -392,7 +392,7 @@ fun UniversalEcommerceProductLinkCard(
                             context = context,
                             isVip = isVip,
                             milestoneName = "Affiliate Hub - Milestone 2: Broadcast Link",
-                            interstitialUnitId = interstitialUnitId,
+                            unityPlacementId = interstitialUnitId,
                             onShowInterstitialFallback = { onDismiss ->
                                 pendingDismissAction = {
                                     onDismiss()
@@ -452,7 +452,7 @@ fun UniversalEcommerceProductLinkCard(
                             context = context,
                             isVip = isVip,
                             milestoneName = "Affiliate Hub - Milestone 2: Copy Deal Link",
-                            interstitialUnitId = interstitialUnitId,
+                            unityPlacementId = interstitialUnitId,
                             onShowInterstitialFallback = { onDismiss ->
                                 pendingDismissAction = onDismiss
                                 showMilestoneAdDialog = true

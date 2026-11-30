@@ -223,7 +223,6 @@ fun HomeScreen(
     var creatorPoolActionStatus by remember { mutableStateOf<String?>(null) }
     val triggerInterstitial = rememberMediatedInterstitialTrigger(
         isVip = profile.isVip,
-        admobInterstitialUnitId = appConfig.admobInterstitialUnitId,
         unityInterstitialPlacementId = appConfig.unityInterstitialPlacementId
     )
 
@@ -662,14 +661,13 @@ fun HomeScreen(
                 )
             }
 
-            // 3. Section 3 (Right below Affiliate Hub): Rewarded Earning & Bonus Section (Unity Ads SDK + Mediated Rewarded Flow)
+            // 3. Section 3 (Right below Affiliate Hub): Rewarded Earning & Bonus Section (Unity Ads SDK)
             item {
                 RewardedAdCard(
                     rewardPayout = appConfig.rewardedAdPayout,
                     currentDiamonds = profile.diamonds,
                     unityGameId = appConfig.unityGameId,
                     unityRewardedPlacementId = appConfig.unityRewardedPlacementId,
-                    admobRewardedUnitId = appConfig.admobRewardedUnitId,
                     onWatchRewardedAd = onWatchRewardedAd
                 )
             }
@@ -721,11 +719,11 @@ fun HomeScreen(
                 )
             }
 
-            // 7. Organic AdMob Native Ad Card in content stream
+            // 7. Organic Unity Sponsored Card in content stream
             item {
                 NativeAdCard(
                     isVip = profile.isVip,
-                    adUnitId = appConfig.admobNativeUnitId
+                    adUnitId = appConfig.unityBannerPlacementId
                 )
             }
 
@@ -739,16 +737,16 @@ fun HomeScreen(
                 HomeAiViralPostBottomBanner(onNavigateToCrossPoster = onNavigateToCrossPoster)
             }
 
-            // 10. Organic AdMob Native Video Ad Card in content stream
+            // 10. Organic Unity Sponsored Video Card in content stream
             item {
                 NativeVideoAdCard(
                     isVip = profile.isVip,
-                    adUnitId = appConfig.admobNativeVideoUnitId
+                    adUnitId = appConfig.unityRewardedPlacementId
                 )
             }
         }
 
-    // Full-Screen Creator Community (Follow-for-Follow Pool) Screen with Full AdMob Ads
+    // Full-Screen Creator Community (Follow-for-Follow Pool) Screen with Unity Ads
     if (showCreatorPoolDialog) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { showCreatorPoolDialog = false },
@@ -761,10 +759,10 @@ fun HomeScreen(
                 isVip = profile.isVip,
                 userDiamonds = profile.diamonds,
                 userCoins = profile.coins,
-                bannerAdUnitId = appConfig.admobBannerUnitId,
-                interstitialAdUnitId = appConfig.admobInterstitialUnitId,
-                rewardedAdUnitId = appConfig.admobRewardedUnitId,
-                nativeAdUnitId = appConfig.admobNativeUnitId,
+                bannerAdUnitId = appConfig.unityBannerPlacementId,
+                interstitialAdUnitId = appConfig.unityInterstitialPlacementId,
+                rewardedAdUnitId = appConfig.unityRewardedPlacementId,
+                nativeAdUnitId = appConfig.unityBannerPlacementId,
                 onNavigateBack = { showCreatorPoolDialog = false },
                 onUpgradeToVip = {
                     showCreatorPoolDialog = false
@@ -793,9 +791,9 @@ fun HomeScreen(
                 onNavigateBack = { showAiMasterHubDialog = false },
                 isVip = profile.isVip,
                 userDiamonds = profile.diamonds,
-                bannerAdUnitId = appConfig.admobBannerUnitId,
-                interstitialAdUnitId = appConfig.admobInterstitialUnitId,
-                rewardedAdUnitId = appConfig.admobRewardedUnitId,
+                bannerAdUnitId = appConfig.unityBannerPlacementId,
+                interstitialAdUnitId = appConfig.unityInterstitialPlacementId,
+                rewardedAdUnitId = appConfig.unityRewardedPlacementId,
                 onUpgradeToVip = {
                     showAiMasterHubDialog = false
                     onNavigateToVipPaywall()
@@ -2019,7 +2017,6 @@ private fun RewardedAdCard(
     currentDiamonds: Int = 0,
     unityGameId: String = com.example.monetization.MonetizationConstants.UNITY_GAME_ID,
     unityRewardedPlacementId: String = com.example.monetization.MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID,
-    admobRewardedUnitId: String = com.example.monetization.MonetizationConstants.ADMOB_REWARDED_UNIT_ID,
     onWatchRewardedAd: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2166,7 +2163,6 @@ private fun RewardedAdCard(
                             com.example.monetization.AdManager.showUnityRewardedAd(
                                 activity = activity,
                                 unityPlacementId = unityRewardedPlacementId,
-                                rewardedUnitId = admobRewardedUnitId,
                                 bonusDiamonds = rewardPayout,
                                 onUserEarnedReward = onWatchRewardedAd,
                                 onFallbackSimulation = onWatchRewardedAd
@@ -3589,7 +3585,7 @@ private fun HomeVideoCrossPosterBanner(
 
     if (showMilestoneAdDialog) {
         InterstitialAdDialog(
-            interstitialUnitId = MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID,
+            unityPlacementId = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID,
             onDismiss = {
                 showMilestoneAdDialog = false
                 val action = pendingDismissAction

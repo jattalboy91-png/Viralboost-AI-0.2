@@ -67,19 +67,15 @@ import kotlinx.coroutines.delay
 @Composable
 fun RewardedAdDialog(
     rewardDiamonds: Int = MonetizationConstants.REWARDED_AD_DIAMOND_REWARD,
-    rewardedUnitId: String = AdManager.activeAdMobRewardedUnitId,
     unityPlacementId: String = AdManager.activeUnityRewardedPlacementId,
     onDismiss: () -> Unit,
     onRewardEarned: () -> Unit
 ) {
     val decision by AdManager.lastRewardedDecision.collectAsState()
     val mediationState by AdManager.mediationState.collectAsState()
-    val isUnity = decision.network == AdNetwork.UNITY_ADS
     val activeUnityGameId = mediationState.unityGameId.ifBlank { AdManager.activeUnityGameId }
-    val activeUnitOrPlacement = if (isUnity) {
-        unityPlacementId.ifBlank { mediationState.unityRewardedPlacementId.ifBlank { MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID } }
-    } else {
-        rewardedUnitId.ifBlank { AdManager.activeAdMobRewardedUnitId.ifBlank { MonetizationConstants.ADMOB_REWARDED_UNIT_ID } }
+    val activeUnitOrPlacement = unityPlacementId.ifBlank {
+        mediationState.unityRewardedPlacementId.ifBlank { MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID }
     }
 
     var secondsLeft by remember { mutableIntStateOf(5) }
@@ -134,11 +130,7 @@ fun RewardedAdDialog(
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = if (isUnity) {
-                                "Unity Ads [$activeUnityGameId] • $activeUnitOrPlacement"
-                            } else {
-                                "AdMob Rewarded Video • Turn #${decision.requestNumber}"
-                            },
+                            text = "Unity Ads [$activeUnityGameId] • $activeUnitOrPlacement",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = GoldAccent
@@ -240,11 +232,7 @@ fun RewardedAdDialog(
                                 color = Color.White
                             )
                             Text(
-                                text = if (isUnity) {
-                                    "Unity Game ID: $activeUnityGameId • Placement: $activeUnitOrPlacement"
-                                } else {
-                                    "AdMob Unit: ${activeUnitOrPlacement.take(24)}..."
-                                },
+                                text = "Unity Game ID: $activeUnityGameId • Placement: $activeUnitOrPlacement",
                                 fontSize = 10.sp,
                                 color = Color.LightGray,
                                 textAlign = TextAlign.Center

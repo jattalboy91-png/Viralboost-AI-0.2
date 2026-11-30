@@ -143,9 +143,9 @@ fun AffiliateHubScreen(
     affiliateTag: String = MonetizationConstants.AFFILIATE_TAG,
     placedOrders: List<ProductOrderRecord> = emptyList(),
     leaderboard: List<LeaderboardCreator> = emptyList(),
-    bannerAdUnitId: String = MonetizationConstants.ADMOB_BANNER_UNIT_ID,
-    nativeAdUnitId: String = MonetizationConstants.ADMOB_NATIVE_UNIT_ID,
-    nativeVideoAdUnitId: String = MonetizationConstants.ADMOB_NATIVE_VIDEO_UNIT_ID,
+    bannerAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
+    nativeAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
+    nativeVideoAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
     onNavigateToVip: () -> Unit,
     onShareProduct: (AffiliateProduct) -> Unit = {},
     onPlaceOrder: (product: AffiliateProduct, name: String, phone: String, address: String) -> Unit = { _, _, _, _ -> },
@@ -219,7 +219,7 @@ fun AffiliateHubScreen(
 
     if (showMilestoneAdDialog) {
         InterstitialAdDialog(
-            interstitialUnitId = MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID,
+            unityPlacementId = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID,
             onDismiss = {
                 showMilestoneAdDialog = false
                 val action = pendingDismissAction
@@ -1068,7 +1068,7 @@ fun AffiliateHubScreen(
             item {
                 UniversalMediatedAdDock(
                     isVip = isVip,
-                    admobBannerUnitId = bannerAdUnitId,
+                    unityBannerPlacementId = bannerAdUnitId,
                     featureLabel = "Affiliate Growth Vault"
                 )
             }
@@ -1093,7 +1093,7 @@ fun AffiliateHubScreen(
             }
             UniversalMediatedAdDock(
                 isVip = isVip,
-                admobBannerUnitId = bannerAdUnitId,
+                unityBannerPlacementId = bannerAdUnitId,
                 featureLabel = "Affiliate Leaderboard"
             )
         }

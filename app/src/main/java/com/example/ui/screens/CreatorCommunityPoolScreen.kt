@@ -69,10 +69,10 @@ fun CreatorCommunityPoolScreen(
     userDiamonds: Int = 0,
     userCoins: Int = 0,
     userName: String = "Creator",
-    bannerAdUnitId: String = MonetizationConstants.ADMOB_BANNER_UNIT_ID,
-    interstitialAdUnitId: String = MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID,
-    rewardedAdUnitId: String = MonetizationConstants.ADMOB_REWARDED_UNIT_ID,
-    nativeAdUnitId: String = MonetizationConstants.ADMOB_NATIVE_UNIT_ID,
+    bannerAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
+    interstitialAdUnitId: String = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID,
+    rewardedAdUnitId: String = MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID,
+    nativeAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
     onNavigateBack: () -> Unit,
     onUpgradeToVip: () -> Unit = {},
     onRedeemDiamondsForVip: () -> Unit = {},
@@ -106,7 +106,7 @@ fun CreatorCommunityPoolScreen(
                 context = context,
                 isVip = false,
                 milestoneName = "Creator Pool: $reason",
-                interstitialUnitId = interstitialAdUnitId,
+                unityPlacementId = interstitialAdUnitId,
                 onShowInterstitialFallback = {
                     pendingActionAfterAd = action
                     showInterstitialAdModal = true
@@ -125,7 +125,7 @@ fun CreatorCommunityPoolScreen(
         if (activity != null) {
             AdManager.showRewardedAd(
                 activity = activity,
-                rewardedUnitId = rewardedAdUnitId,
+                unityPlacementId = rewardedAdUnitId,
                 onUserEarnedReward = {
                     onRewardEarned(5, 15)
                 },
@@ -254,7 +254,7 @@ fun CreatorCommunityPoolScreen(
                     context = context,
                     isVip = false,
                     milestoneName = "Creator Pool Scroll Movement",
-                    interstitialUnitId = interstitialAdUnitId,
+                    unityPlacementId = interstitialAdUnitId,
                     onShowInterstitialFallback = {
                         pendingActionAfterAd = null
                         showInterstitialAdModal = true
@@ -409,8 +409,8 @@ fun CreatorCommunityPoolScreen(
                         // Persistent Bottom Mediated Rewarded Ad Trigger (BP_Rewarded_Android / AdMob) + Mediated Banner Ad (BP_Banner_Android / AdMob)
                         com.example.ui.components.UniversalMediatedAdDock(
                             isVip = isVip,
-                            admobBannerUnitId = bannerAdUnitId,
-                            admobRewardedUnitId = rewardedAdUnitId,
+                            unityBannerPlacementId = bannerAdUnitId,
+                            unityRewardedPlacementId = rewardedAdUnitId,
                             featureLabel = "Creator Community Follow Pool",
                             onRewardEarned = { diamonds, coins ->
                                 onRewardEarned(diamonds, coins)

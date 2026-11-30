@@ -233,9 +233,9 @@ test("appConfig/settings allows public read and admin-only write", async () => {
   await assertSucceeds(
     adminDb.collection("appConfig").doc("settings").set({
       unityGameId: "800427608",
-      unityBannerPlacementId: "BP_Banner_Android",
-      unityInterstitialPlacementId: "BP_Interstitial_Android",
-      unityRewardedPlacementId: "BP_Rewarded_Android",
+      unityBannerPlacementId: "Banner_Android",
+      unityInterstitialPlacementId: "Interstitial_Android",
+      unityRewardedPlacementId: "Rewarded_Android",
       affiliateTag: "5665937",
       welcomeBonusRupees: 50,
       updatedAt: Date.now(),

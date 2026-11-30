@@ -59,13 +59,13 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.NeonCyan
 
 /**
- * High-CTR AdMob Native Ad Card integrated organically within content streams & lists.
+ * Sponsored Native Ad Card integrated organically within content streams & lists.
  * Strictly 100% hidden for VIP subscribers.
  */
 @Composable
 fun NativeAdCard(
     isVip: Boolean,
-    adUnitId: String = MonetizationConstants.ADMOB_NATIVE_UNIT_ID,
+    adUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
     headline: String = "ViralGear 4K - Smart Creator Camera & Mic Suite",
     body: String = "Capture zero-noise studio audio and 4K HDR vertical video directly synced with algorithmic retention pacing.",
     callToAction: String = "Claim 40% Off",
@@ -193,7 +193,7 @@ fun NativeAdCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "AdMob Native Stream",
+                    text = "Unity Ads Sponsored",
                     fontSize = 9.5.sp,
                     color = Color.Gray
                 )
@@ -227,13 +227,13 @@ fun NativeAdCard(
 }
 
 /**
- * Organic AdMob Native Video Ad Card featuring 16:9 rich media player styling.
+ * Sponsored Native Video Card featuring 16:9 rich media player styling.
  * Strictly 100% hidden for VIP subscribers.
  */
 @Composable
 fun NativeVideoAdCard(
     isVip: Boolean,
-    adUnitId: String = MonetizationConstants.ADMOB_NATIVE_VIDEO_UNIT_ID,
+    adUnitId: String = MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID,
     videoTitle: String = "How Top Creators Edit Reels in 30 Seconds",
     sponsorBrand: String = "CapCut Pro Studio",
     ctaLabel: String = "Watch Full Story",

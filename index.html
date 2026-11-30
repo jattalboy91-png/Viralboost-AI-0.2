@@ -259,26 +259,68 @@
       UNITY_BANNER_PLACEMENT: 'Banner_Android',
       UNITY_INTERSTITIAL_PLACEMENT: 'Interstitial_Android',
       UNITY_REWARDED_PLACEMENT: 'Rewarded_Android',
+      UNITY_TEST_MODE: false,
+      UNITY_ADS_ENABLED: true,
       APP_URL: (window.location.hostname === 'jattalboy91-png.github.io' || window.location.protocol === 'file:')
         ? 'https://jattalboy91-png.github.io/Viralboost-AI-0.2/'
         : (window.location.origin + window.location.pathname).replace(/index\.html$/i, '')
     };
 
+    const UNITY_CONFIG_STORAGE_KEY = 'viralboost_unity_config_v1';
     const DEFAULT_APP_CONFIG = {
       unityGameId: '800427608',
       unityBannerPlacementId: 'Banner_Android',
       unityInterstitialPlacementId: 'Interstitial_Android',
       unityRewardedPlacementId: 'Rewarded_Android',
+      unityTestMode: false,
+      unityAdsEnabled: true,
       webAdTagUrl: '',
-      admobAppId: '',
-      admobBannerId: '',
-      admobInterstitialId: '',
-      admobRewardedId: '',
       affiliateTag: '5665937',
       welcomeBonusRupees: 0
     };
 
-    let appConfigState = { ...DEFAULT_APP_CONFIG };
+    function normalizeUnityPlacement(val, fallbackValue) {
+      const cleaned = String(val || '').trim();
+      if (!cleaned) return fallbackValue;
+      // Standalone Unity Ads SDK cannot load header-bidding BP_* placements without server adMarkup/objectId
+      if (/^bp_/i.test(cleaned)) {
+        const stripped = cleaned.replace(/^bp_/i, '').trim();
+        return stripped || fallbackValue;
+      }
+      return cleaned;
+    }
+
+    function normalizeUnityAppConfig(raw) {
+      const src = (raw && typeof raw === 'object') ? raw : {};
+      return {
+        unityGameId: String(src.unityGameId || '').trim() || DEFAULT_APP_CONFIG.unityGameId,
+        unityBannerPlacementId: normalizeUnityPlacement(src.unityBannerPlacementId, DEFAULT_APP_CONFIG.unityBannerPlacementId),
+        unityInterstitialPlacementId: normalizeUnityPlacement(src.unityInterstitialPlacementId, DEFAULT_APP_CONFIG.unityInterstitialPlacementId),
+        unityRewardedPlacementId: normalizeUnityPlacement(src.unityRewardedPlacementId, DEFAULT_APP_CONFIG.unityRewardedPlacementId),
+        unityTestMode: src.unityTestMode === true,
+        unityAdsEnabled: src.unityAdsEnabled !== false,
+        webAdTagUrl: String(src.webAdTagUrl || '').trim(),
+        affiliateTag: String(src.affiliateTag || '').trim() || DEFAULT_APP_CONFIG.affiliateTag,
+        welcomeBonusRupees: Math.max(0, Number(src.welcomeBonusRupees ?? DEFAULT_APP_CONFIG.welcomeBonusRupees) || 0)
+      };
+    }
+
+    function loadSavedUnityAppConfig() {
+      try {
+        const raw = localStorage.getItem(UNITY_CONFIG_STORAGE_KEY);
+        if (!raw) {
+          localStorage.setItem(UNITY_CONFIG_STORAGE_KEY, JSON.stringify(DEFAULT_APP_CONFIG));
+          return { ...DEFAULT_APP_CONFIG };
+        }
+        const parsed = normalizeUnityAppConfig(JSON.parse(raw));
+        localStorage.setItem(UNITY_CONFIG_STORAGE_KEY, JSON.stringify(parsed));
+        return parsed;
+      } catch (_) {
+        return { ...DEFAULT_APP_CONFIG };
+      }
+    }
+
+    let appConfigState = loadSavedUnityAppConfig();
 
     const PLANS = [
       {
@@ -893,42 +935,71 @@
     const UnityAdEngine = {
       initialized: false,
       bannerRequested: false,
+      lastSyncedSignature: '',
       injectedWebTagUrl: '',
       pendingRewardCallback: null,
       pendingInterstitialCallback: null,
       lastInterstitialAt: 0,
 
       getBridge() {
-        return window.AndroidUnityAds || window.UnityAdsInterface || window.UnityAdsBridge || null;
+        return window.AndroidAds || window.AndroidUnityAds || window.UnityAdsInterface || window.UnityAdsBridge || null;
       },
 
       isNativeApk() {
         return Boolean(this.getBridge());
       },
 
+      syncToNativeBridge() {
+        const bridge = this.getBridge();
+        if (!bridge) return;
+        const gameId = String(appConfigState.unityGameId || DEFAULT_APP_CONFIG.unityGameId);
+        const bannerId = normalizeUnityPlacement(appConfigState.unityBannerPlacementId, DEFAULT_APP_CONFIG.unityBannerPlacementId);
+        const interstitialId = normalizeUnityPlacement(appConfigState.unityInterstitialPlacementId, DEFAULT_APP_CONFIG.unityInterstitialPlacementId);
+        const rewardedId = normalizeUnityPlacement(appConfigState.unityRewardedPlacementId, DEFAULT_APP_CONFIG.unityRewardedPlacementId);
+        const testMode = Boolean(appConfigState.unityTestMode === true);
+        const enabled = Boolean(appConfigState.unityAdsEnabled !== false);
+        const sig = `${gameId}|${bannerId}|${interstitialId}|${rewardedId}|${testMode}|${enabled}`;
+        if (this.lastSyncedSignature === sig) return;
+        this.lastSyncedSignature = sig;
+        try {
+          if (typeof bridge.updateConfig === 'function') {
+            bridge.updateConfig(gameId, bannerId, interstitialId, rewardedId, testMode, enabled);
+          } else if (enabled && typeof bridge.initialize === 'function') {
+            bridge.initialize(gameId, testMode);
+          }
+        } catch (_) {}
+      },
+
       init() {
         const gameId = appConfigState.unityGameId || CONSTANTS.UNITY_GAME_ID || '800427608';
+        const testMode = Boolean(appConfigState.unityTestMode === true);
+        const enabled = appConfigState.unityAdsEnabled !== false;
         CONSTANTS.UNITY_GAME_ID = gameId;
-        CONSTANTS.UNITY_BANNER_PLACEMENT = appConfigState.unityBannerPlacementId || 'Banner_Android';
-        CONSTANTS.UNITY_INTERSTITIAL_PLACEMENT = appConfigState.unityInterstitialPlacementId || 'Interstitial_Android';
-        CONSTANTS.UNITY_REWARDED_PLACEMENT = appConfigState.unityRewardedPlacementId || 'Rewarded_Android';
+        CONSTANTS.UNITY_BANNER_PLACEMENT = normalizeUnityPlacement(appConfigState.unityBannerPlacementId, 'Banner_Android');
+        CONSTANTS.UNITY_INTERSTITIAL_PLACEMENT = normalizeUnityPlacement(appConfigState.unityInterstitialPlacementId, 'Interstitial_Android');
+        CONSTANTS.UNITY_REWARDED_PLACEMENT = normalizeUnityPlacement(appConfigState.unityRewardedPlacementId, 'Rewarded_Android');
+        CONSTANTS.UNITY_TEST_MODE = testMode;
+        CONSTANTS.UNITY_ADS_ENABLED = enabled;
 
         const bridge = this.getBridge();
         if (bridge && !this.initialized) {
-          try {
-            if (typeof bridge.initialize === 'function') {
-              bridge.initialize(String(gameId), false);
-            } else if (typeof bridge.init === 'function') {
-              bridge.init(String(gameId), false);
-            }
-          } catch (e) {}
+          this.syncToNativeBridge();
+          if (enabled && typeof bridge.updateConfig !== 'function') {
+            try {
+              if (typeof bridge.initialize === 'function') {
+                bridge.initialize(String(gameId), testMode);
+              } else if (typeof bridge.init === 'function') {
+                bridge.init(String(gameId), testMode);
+              }
+            } catch (e) {}
+          }
         }
         this.initialized = true;
         this.injectOptionalWebAdTag();
       },
 
       injectOptionalWebAdTag() {
-        if (this.isNativeApk()) return;
+        if (this.isNativeApk() || appConfigState.unityAdsEnabled === false) return;
         const url = String(appConfigState.webAdTagUrl || '').trim();
         if (!url || url === this.injectedWebTagUrl) return;
         try {
@@ -950,7 +1021,8 @@
         this.init();
         const p = state.profile;
         const bridge = this.getBridge();
-        if (p.isVip) {
+        if (p.isVip || appConfigState.unityAdsEnabled === false) {
+          this.bannerRequested = false;
           if (bridge && typeof bridge.hideBanner === 'function') {
             try { bridge.hideBanner(); } catch (_) {}
           }
@@ -976,12 +1048,12 @@
           if (typeof cb === 'function') cb();
         };
 
-        if (state.profile.isVip) {
+        if (state.profile.isVip || appConfigState.unityAdsEnabled === false) {
           if (typeof onComplete === 'function') onComplete();
           return;
         }
         const now = Date.now();
-        if (reason !== 'post_export' && reason !== 'post_signup' && reason !== 'admin_test' && now - this.lastInterstitialAt < 45000) {
+        if (reason !== 'post_export' && reason !== 'post_signup' && reason !== 'admin_test' && now - this.lastInterstitialAt < 1500) {
           if (typeof onComplete === 'function') onComplete();
           return;
         }
@@ -1006,7 +1078,7 @@
           }
         }
 
-        // Real Browser H5 Ad Placement API (when configured via AdSense H5 / webAdTagUrl)
+        // Real Browser H5 Ad Placement API (when configured via webAdTagUrl)
         if (typeof window.adBreak === 'function') {
           try {
             window.adBreak({
@@ -1037,6 +1109,10 @@
 
       showRewarded(onRewardEarned, rewardLabel = `+${CONSTANTS.REWARDED_AD_PAYOUT} 💎 & +15 🪙`) {
         this.init();
+        if (appConfigState.unityAdsEnabled === false) {
+          showToast('Unity Ads are currently paused in Owner Admin Settings.', 'info');
+          return;
+        }
         this.pendingRewardCallback = onRewardEarned;
 
         const bridge = this.getBridge();
@@ -1154,19 +1230,21 @@
     };
 
     function applyLiveAppConfig(cfg) {
-      if (!cfg || typeof cfg !== 'object') return;
-      appConfigState = {
-        ...DEFAULT_APP_CONFIG,
-        ...cfg,
-        welcomeBonusRupees: Math.max(0, Number(cfg.welcomeBonusRupees ?? DEFAULT_APP_CONFIG.welcomeBonusRupees) || 0)
-      };
-      CONSTANTS.UNITY_GAME_ID = appConfigState.unityGameId || '800427608';
-      CONSTANTS.UNITY_BANNER_PLACEMENT = appConfigState.unityBannerPlacementId || 'Banner_Android';
-      CONSTANTS.UNITY_INTERSTITIAL_PLACEMENT = appConfigState.unityInterstitialPlacementId || 'Interstitial_Android';
-      CONSTANTS.UNITY_REWARDED_PLACEMENT = appConfigState.unityRewardedPlacementId || 'Rewarded_Android';
-      CONSTANTS.AFFILIATE_TAG = appConfigState.affiliateTag || '5665937';
+      appConfigState = normalizeUnityAppConfig(cfg || loadSavedUnityAppConfig());
+      try {
+        localStorage.setItem(UNITY_CONFIG_STORAGE_KEY, JSON.stringify(appConfigState));
+      } catch (_) {}
+      CONSTANTS.UNITY_GAME_ID = appConfigState.unityGameId;
+      CONSTANTS.UNITY_BANNER_PLACEMENT = appConfigState.unityBannerPlacementId;
+      CONSTANTS.UNITY_INTERSTITIAL_PLACEMENT = appConfigState.unityInterstitialPlacementId;
+      CONSTANTS.UNITY_REWARDED_PLACEMENT = appConfigState.unityRewardedPlacementId;
+      CONSTANTS.UNITY_TEST_MODE = Boolean(appConfigState.unityTestMode);
+      CONSTANTS.UNITY_ADS_ENABLED = Boolean(appConfigState.unityAdsEnabled);
+      CONSTANTS.AFFILIATE_TAG = appConfigState.affiliateTag;
       CONSTANTS.INITIAL_BONUS_RUPEES = appConfigState.welcomeBonusRupees;
+      UnityAdEngine.bannerRequested = false;
       UnityAdEngine.init();
+      UnityAdEngine.syncToNativeBridge();
       syncHeader();
       if (activeOverlay === 'adminPanel') renderOverlay();
     }
@@ -3809,11 +3887,14 @@
               : `<button onclick="triggerGoogleCloudSignIn()" class="px-3 py-2 rounded-xl bg-white text-slate-950 font-extrabold text-xs shadow">Connect Admin Google</button>`}
           </div>
 
-          <!-- Live Editable appConfig/settings Form -->
+          <!-- Live Editable appConfig/settings Form (Pure Unity Ads Live Production) -->
           <div class="rounded-2xl p-4 app-card border-cyan-400/50 space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="font-display font-extrabold text-sm text-cyan-300">📺 Live Ad Networks, Affiliate & Bonus Config (appConfig/settings)</h3>
-              <span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[9.5px] font-bold">Unity Primary</span>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-display font-extrabold text-sm text-cyan-300">📺 Live Unity Ads, Affiliate & Bonus Config (appConfig/settings)</h3>
+              <div class="flex items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded ${cfg.unityAdsEnabled !== false ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'bg-rose-500/20 text-rose-300 border border-rose-400/40'} text-[9.5px] font-extrabold">${cfg.unityAdsEnabled !== false ? 'UNITY ADS ON' : 'UNITY ADS PAUSED'}</span>
+                <span class="px-2 py-0.5 rounded ${cfg.unityTestMode ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40' : 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40'} text-[9.5px] font-extrabold">${cfg.unityTestMode ? 'TEST MODE (true)' : 'LIVE PRODUCTION (testMode = false)'}</span>
+              </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -3833,25 +3914,23 @@
                 <label class="text-[10.5px] font-bold text-slate-400">Unity Rewarded Placement ID</label>
                 <input id="cfg-unity-rewarded" type="text" value="${escapeHtml(cfg.unityRewardedPlacementId)}" class="w-full mt-0.5 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white font-mono" />
               </div>
+              <div class="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-extrabold text-white">Unity Ads Enabled</div>
+                  <div class="text-[10px] text-slate-400">Serve real Banner, Interstitial & Rewarded ads</div>
+                </div>
+                <input id="cfg-unity-enabled" type="checkbox" ${cfg.unityAdsEnabled !== false ? 'checked' : ''} class="w-4 h-4 accent-emerald-400 cursor-pointer" />
+              </div>
+              <div class="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-extrabold text-white">Unity Test Mode</div>
+                  <div class="text-[10px] text-slate-400">Keep unchecked (<span class="font-mono text-cyan-300">false</span>) for Live Production</div>
+                </div>
+                <input id="cfg-unity-test-mode" type="checkbox" ${cfg.unityTestMode === true ? 'checked' : ''} class="w-4 h-4 accent-amber-400 cursor-pointer" />
+              </div>
               <div class="sm:col-span-2">
                 <label class="text-[10.5px] font-bold text-slate-400">Optional Web Ad Script / Tag URL (https://...)</label>
                 <input id="cfg-web-ad-tag" type="url" value="${escapeHtml(cfg.webAdTagUrl)}" placeholder="https://..." class="w-full mt-0.5 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-cyan-300 font-mono" />
-              </div>
-              <div>
-                <label class="text-[10.5px] font-bold text-slate-400">AdMob App ID (Secondary)</label>
-                <input id="cfg-admob-app" type="text" value="${escapeHtml(cfg.admobAppId)}" placeholder="ca-app-pub-..." class="w-full mt-0.5 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-200 font-mono" />
-              </div>
-              <div>
-                <label class="text-[10.5px] font-bold text-slate-400">AdMob Banner ID</label>
-                <input id="cfg-admob-banner" type="text" value="${escapeHtml(cfg.admobBannerId)}" placeholder="ca-app-pub-..." class="w-full mt-0.5 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-200 font-mono" />
-              </div>
-              <div>
-                <label class="text-[10.5px] font-bold text-slate-400">AdMob Interstitial ID</label>
-                <input id="cfg-admob-interstitial" type="text" value="${escapeHtml(cfg.admobInterstitialId)}" placeholder="ca-app-pub-..." class="w-full mt-0.5 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-200 font-mono" />
-              </div>
-              <div>
-                <label class="text-[10.5px] font-bold text-slate-400">AdMob Rewarded ID</label>
-                <input id="cfg-admob-rewarded" type="text" value="${escapeHtml(cfg.admobRewardedId)}" placeholder="ca-app-pub-..." class="w-full mt-0.5 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-200 font-mono" />
               </div>
               <div>
                 <label class="text-[10.5px] font-bold text-slate-400">Affiliate Tag (EarnKaro)</label>
@@ -3864,7 +3943,8 @@
             </div>
 
             <div class="flex flex-wrap gap-2 pt-1">
-              <button onclick="saveAdminAppConfig()" class="flex-1 min-w-[180px] py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-extrabold text-xs shadow">💾 Save Config to Firestore</button>
+              <button onclick="saveAdminAppConfig()" class="flex-1 min-w-[180px] py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-extrabold text-xs shadow">💾 Save & Sync Unity Config</button>
+              <button onclick="restoreDefaultUnityConfig()" class="px-3 py-2.5 rounded-xl bg-slate-800 text-amber-300 font-bold text-xs">🔄 Restore Defaults</button>
               <button onclick="UnityAdEngine.showInterstitial('admin_test')" class="px-3 py-2.5 rounded-xl bg-slate-800 text-cyan-300 font-bold text-xs">🧪 Test Interstitial</button>
               <button onclick="watchRewardedBoost()" class="px-3 py-2.5 rounded-xl bg-slate-800 text-emerald-300 font-bold text-xs">🎬 Test Rewarded</button>
             </div>
@@ -7571,28 +7651,36 @@
     async function saveAdminAppConfig() {
       const payload = {
         unityGameId: (document.getElementById('cfg-unity-game')?.value || '800427608').trim() || '800427608',
-        unityBannerPlacementId: (document.getElementById('cfg-unity-banner')?.value || 'Banner_Android').trim() || 'Banner_Android',
-        unityInterstitialPlacementId: (document.getElementById('cfg-unity-interstitial')?.value || 'Interstitial_Android').trim() || 'Interstitial_Android',
-        unityRewardedPlacementId: (document.getElementById('cfg-unity-rewarded')?.value || 'Rewarded_Android').trim() || 'Rewarded_Android',
+        unityBannerPlacementId: normalizeUnityPlacement(document.getElementById('cfg-unity-banner')?.value, 'Banner_Android'),
+        unityInterstitialPlacementId: normalizeUnityPlacement(document.getElementById('cfg-unity-interstitial')?.value, 'Interstitial_Android'),
+        unityRewardedPlacementId: normalizeUnityPlacement(document.getElementById('cfg-unity-rewarded')?.value, 'Rewarded_Android'),
+        unityAdsEnabled: document.getElementById('cfg-unity-enabled')?.checked !== false,
+        unityTestMode: document.getElementById('cfg-unity-test-mode')?.checked === true,
         webAdTagUrl: (document.getElementById('cfg-web-ad-tag')?.value || '').trim(),
-        admobAppId: (document.getElementById('cfg-admob-app')?.value || '').trim(),
-        admobBannerId: (document.getElementById('cfg-admob-banner')?.value || '').trim(),
-        admobInterstitialId: (document.getElementById('cfg-admob-interstitial')?.value || '').trim(),
-        admobRewardedId: (document.getElementById('cfg-admob-rewarded')?.value || '').trim(),
         affiliateTag: (document.getElementById('cfg-affiliate-tag')?.value || '5665937').trim() || '5665937',
         welcomeBonusRupees: Math.max(0, Math.floor(Number(document.getElementById('cfg-welcome-bonus')?.value ?? 0)))
       };
       applyLiveAppConfig(payload);
       if (!cloudUser) {
-        showToast('Saved locally — Sign In as Admin Google (jattalboy91@gmail.com) to publish to Firestore!', 'info');
+        showToast('✅ Unity Config saved & synced to Android (sign in as Admin Google to also publish to Firestore).', 'success');
         return;
       }
       try {
         await window.ViralBoostFirebase.saveAppConfig(payload);
-        showToast('✅ Global appConfig/settings saved to Cloud Firestore!', 'success');
+        showToast('✅ Global Unity Ads Config saved & synced to Firestore & Android!', 'success');
       } catch (err) {
         showToast(`⚠️ Firestore Config Save Error: ${err.message}`, 'error');
       }
+    }
+
+    async function restoreDefaultUnityConfig() {
+      applyLiveAppConfig({ ...DEFAULT_APP_CONFIG });
+      if (cloudUser) {
+        try {
+          await window.ViralBoostFirebase.saveAppConfig({ ...DEFAULT_APP_CONFIG });
+        } catch (_) {}
+      }
+      showToast('🔄 Restored Live Production Unity IDs (800427608, Banner_Android / Interstitial_Android / Rewarded_Android, testMode=false)!', 'success');
     }
 
     async function refreshAdminUsers(silent = false) {

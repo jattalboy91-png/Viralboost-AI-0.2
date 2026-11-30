@@ -161,9 +161,9 @@ fun OneClickAiVideoHashtagFullScreen(
     onNavigateBack: () -> Unit,
     isVip: Boolean = false,
     userDiamonds: Int = 10,
-    bannerAdUnitId: String = MonetizationConstants.ADMOB_BANNER_UNIT_ID,
-    interstitialAdUnitId: String = MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID,
-    rewardedAdUnitId: String = MonetizationConstants.ADMOB_REWARDED_UNIT_ID,
+    bannerAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
+    interstitialAdUnitId: String = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID,
+    rewardedAdUnitId: String = MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID,
     onUpgradeToVip: () -> Unit = {},
     onRedeemDiamondsForVip: () -> Unit = {},
     onRewardEarned: (diamonds: Int, coins: Int) -> Unit = { _, _ -> },
@@ -385,7 +385,7 @@ fun OneClickAiVideoHashtagFullScreen(
                 context = context,
                 isVip = false,
                 milestoneName = "1-Click AI Studio: $reason",
-                interstitialUnitId = interstitialAdUnitId,
+                unityPlacementId = interstitialAdUnitId,
                 onShowInterstitialFallback = {
                     pendingOptionAction = action
                     showOptionInterstitialAd = true
@@ -761,8 +761,8 @@ fun OneClickAiVideoHashtagFullScreen(
                     }
                     UniversalMediatedAdDock(
                         isVip = false,
-                        admobBannerUnitId = bannerAdUnitId,
-                        admobRewardedUnitId = rewardedAdUnitId,
+                        unityBannerPlacementId = bannerAdUnitId,
+                        unityRewardedPlacementId = rewardedAdUnitId,
                         featureLabel = "1-Click AI Video & Hashtag Studio",
                         onRewardEarned = onRewardEarned,
                         onUpgradeClick = onUpgradeToVip
@@ -1276,8 +1276,7 @@ fun OneClickAiVideoHashtagFullScreen(
                                         if (act != null) {
                                             AdManager.showRewardedAd(
                                                 activity = act,
-                                                rewardedUnitId = rewardedAdUnitId,
-                                                unityPlacementId = AdManager.activeUnityRewardedPlacementId,
+                                                unityPlacementId = rewardedAdUnitId.ifBlank { AdManager.activeUnityRewardedPlacementId },
                                                 onUserEarnedReward = {
                                                     rewardedAdBonusUnlocked = true
                                                     onRewardEarned(5, 15)
@@ -1294,8 +1293,7 @@ fun OneClickAiVideoHashtagFullScreen(
                                         } else {
                                             AdManager.selectNextMediatedAd(
                                                 format = AdFormat.REWARDED,
-                                                admobUnitId = rewardedAdUnitId,
-                                                unityPlacementId = AdManager.activeUnityRewardedPlacementId
+                                                unityPlacementId = rewardedAdUnitId.ifBlank { AdManager.activeUnityRewardedPlacementId }
                                             )
                                             showStudioRewardedAd = true
                                         }

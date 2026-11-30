@@ -523,12 +523,10 @@ fun DailyRewardStreakScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Universal Mediated Rewarded Ad + Permanent Banner Ad (BP_Banner_Android / BP_Rewarded_Android / AdMob)
+        // Unity Rewarded Ad + Permanent Banner Ad (BP_Banner_Android / BP_Rewarded_Android)
         UniversalMediatedAdDock(
             isVip = profile.isVip,
-            admobBannerUnitId = appConfig.admobBannerUnitId,
             unityBannerPlacementId = appConfig.unityBannerPlacementId,
-            admobRewardedUnitId = appConfig.admobRewardedUnitId,
             unityRewardedPlacementId = appConfig.unityRewardedPlacementId,
             featureLabel = "Daily Streak Reward"
         )

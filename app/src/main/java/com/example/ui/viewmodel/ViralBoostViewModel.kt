@@ -699,7 +699,7 @@ class ViralBoostViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             repository.updateAppConfig(newConfig)
             AdManager.syncCredentialsFromConfig(newConfig, getApplication())
-            _toastEvent.emit("✅ AdMob, Unity Ads (${newConfig.unityGameId}) & Owner Credentials saved to Room DB!")
+            _toastEvent.emit("✅ Unity Ads (${newConfig.unityGameId}) & Owner Credentials saved!")
         }
     }
 

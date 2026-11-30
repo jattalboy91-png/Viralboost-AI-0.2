@@ -130,8 +130,8 @@ fun AiGeneratorScreen(
     trialStatus: TrialStatus = TrialStatus(1, true, false, 2, 2, 5, 2, 2, 5, false),
     aiHistory: List<AiGenerationRecord>,
     isGenerating: Boolean,
-    bannerAdUnitId: String = MonetizationConstants.ADMOB_BANNER_UNIT_ID,
-    nativeAdUnitId: String = MonetizationConstants.ADMOB_NATIVE_UNIT_ID,
+    bannerAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
+    nativeAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
     onGenerate: (type: String, topic: String, niche: String) -> Unit,
     onNavigateToVip: () -> Unit,
     onTriggerPaywall: (reason: String) -> Unit = {},
@@ -1044,7 +1044,7 @@ fun AiGeneratorScreen(
             item {
                 UniversalMediatedAdDock(
                     isVip = profile.isVip,
-                    admobBannerUnitId = bannerAdUnitId,
+                    unityBannerPlacementId = bannerAdUnitId,
                     featureLabel = "AI Creative Suite"
                 )
             }

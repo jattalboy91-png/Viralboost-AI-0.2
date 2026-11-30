@@ -299,7 +299,7 @@ fun VideoCrossPosterScreen(
 
     if (showMilestoneAdDialog) {
         InterstitialAdDialog(
-            interstitialUnitId = MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID,
+            unityPlacementId = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID,
             onDismiss = {
                 showMilestoneAdDialog = false
                 val action = pendingDismissAction
@@ -1646,10 +1646,10 @@ fun VideoCrossPosterScreen(
                 }
             }
 
-            // Bottom Universal Mediated Rewarded Ad + Permanent Banner Ad (BP_Banner_Android / BP_Rewarded_Android / AdMob)
+            // Bottom Unity Rewarded Ad + Permanent Banner Ad (BP_Banner_Android / BP_Rewarded_Android)
             UniversalMediatedAdDock(
                 isVip = isVip,
-                admobBannerUnitId = bannerAdUnitId,
+                unityBannerPlacementId = bannerAdUnitId.ifBlank { MonetizationConstants.UNITY_BANNER_PLACEMENT_ID },
                 featureLabel = "Viral Video Cross-Poster"
             )
         }

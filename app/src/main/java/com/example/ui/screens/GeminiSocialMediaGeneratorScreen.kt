@@ -129,9 +129,9 @@ fun GeminiSocialMediaGeneratorScreen(
     onNavigateBack: () -> Unit,
     isVip: Boolean = false,
     userDiamonds: Int = 10,
-    bannerAdUnitId: String = MonetizationConstants.ADMOB_BANNER_UNIT_ID,
-    interstitialAdUnitId: String = MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID,
-    rewardedAdUnitId: String = MonetizationConstants.ADMOB_REWARDED_UNIT_ID,
+    bannerAdUnitId: String = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID,
+    interstitialAdUnitId: String = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID,
+    rewardedAdUnitId: String = MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID,
     onUpgradeToVip: () -> Unit = {},
     onRedeemDiamondsForVip: () -> Unit = {},
     onRewardEarned: (diamonds: Int, coins: Int) -> Unit = { _, _ -> },
@@ -194,7 +194,7 @@ fun GeminiSocialMediaGeneratorScreen(
                 context = context,
                 isVip = false,
                 milestoneName = "Gemini Social Studio: $reason",
-                interstitialUnitId = interstitialAdUnitId,
+                unityPlacementId = interstitialAdUnitId,
                 onShowInterstitialFallback = {
                     pendingOptionAction = action
                     showOptionInterstitialAd = true
@@ -390,8 +390,8 @@ fun GeminiSocialMediaGeneratorScreen(
                     }
                     UniversalMediatedAdDock(
                         isVip = false,
-                        admobBannerUnitId = bannerAdUnitId,
-                        admobRewardedUnitId = rewardedAdUnitId,
+                        unityBannerPlacementId = bannerAdUnitId,
+                        unityRewardedPlacementId = rewardedAdUnitId,
                         featureLabel = "Gemini Social Studio",
                         onRewardEarned = onRewardEarned,
                         onUpgradeClick = onUpgradeToVip
@@ -654,7 +654,7 @@ fun GeminiSocialMediaGeneratorScreen(
                                     if (activity != null) {
                                         AdManager.showRewardedAd(
                                             activity = activity,
-                                            rewardedUnitId = rewardedAdUnitId,
+                                            unityPlacementId = rewardedAdUnitId,
                                             onUserEarnedReward = {
                                                 rewardedAdBonusUnlocked = true
                                                 onRewardEarned(5, 15)

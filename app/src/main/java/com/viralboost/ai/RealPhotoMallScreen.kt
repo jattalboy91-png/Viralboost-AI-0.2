@@ -137,12 +137,11 @@ fun ViralBoostStrictAdMallApp(
                 if (!showAddressForm && !showCheckoutAdModal) {
                     com.example.monetization.AdManager.selectNextMediatedAd(
                         format = com.example.monetization.AdFormat.INTERSTITIAL,
-                        admobUnitId = com.example.monetization.AdManager.activeInterstitialAdUnitId,
                         unityPlacementId = com.example.monetization.AdManager.activeUnityInterstitialPlacementId
                     )
                     timedAdNumber = 1
-                    timedAdTitle = "AdMob Interstitial Ad (15s Browsing Sponsor)"
-                    timedAdSubtitle = "Strict Timed Ad #1 of 2 • Triggered at 15s • Unity [${mediationState.unityGameId.ifBlank { "800427608" }}] / AdMob Verified"
+                    timedAdTitle = "Unity Interstitial Ad (15s Browsing Sponsor)"
+                    timedAdSubtitle = "Strict Timed Ad #1 of 2 • Triggered at 15s • Unity [${mediationState.unityGameId.ifBlank { "800427608" }}]"
                     timedAdRewardText = "🎁 15s Browsing Bonus: +2 Coins 🪙 Credited!"
                     showTimedAdModal = true
                 }
@@ -151,12 +150,11 @@ fun ViralBoostStrictAdMallApp(
                 if (!showAddressForm && !showCheckoutAdModal) {
                     com.example.monetization.AdManager.selectNextMediatedAd(
                         format = com.example.monetization.AdFormat.INTERSTITIAL,
-                        admobUnitId = com.example.monetization.AdManager.activeInterstitialAdUnitId,
                         unityPlacementId = com.example.monetization.AdManager.activeUnityInterstitialPlacementId
                     )
                     timedAdNumber = 2
-                    timedAdTitle = "AdMob Interstitial Ad (35s Festive Special)"
-                    timedAdSubtitle = "Strict Timed Ad #2 of 2 • Triggered at 35s • Unity [${mediationState.unityInterstitialPlacementId.ifBlank { "BP_Interstitial_Android" }}] / AdMob"
+                    timedAdTitle = "Unity Interstitial Ad (35s Festive Special)"
+                    timedAdSubtitle = "Strict Timed Ad #2 of 2 • Triggered at 35s • Unity [${mediationState.unityInterstitialPlacementId.ifBlank { "Interstitial_Android" }}]"
                     timedAdRewardText = "🎁 35s Browsing Bonus: +3 Coins 🪙 Credited!"
                     showTimedAdModal = true
                 }
@@ -1496,10 +1494,9 @@ fun ViralBoostStrictAdMallApp(
                     onClick = {
                         if (customerName.isNotBlank() && customerPhone.isNotBlank() && customerAddress.isNotBlank()) {
                             showAddressForm = false
-                            // Mediated Interstitial (Unity BP_Interstitial_Android <-> AdMob) at Order Checkout
+                            // Unity Interstitial (BP_Interstitial_Android) at Order Checkout
                             com.example.monetization.AdManager.selectNextMediatedAd(
                                 format = com.example.monetization.AdFormat.INTERSTITIAL,
-                                admobUnitId = com.example.monetization.AdManager.activeInterstitialAdUnitId,
                                 unityPlacementId = com.example.monetization.AdManager.activeUnityInterstitialPlacementId
                             )
                             showCheckoutAdModal = true
@@ -1526,7 +1523,7 @@ fun ViralBoostStrictAdMallApp(
     }
 
     // ==========================================
-    // STRICT TIMED ADMOB ADS MODAL (Only 1 at 15s, 1 at 35s)
+    // STRICT TIMED UNITY ADS MODAL (Only 1 at 15s, 1 at 35s)
     // ==========================================
     if (showTimedAdModal) {
         AlertDialog(
@@ -1551,7 +1548,7 @@ fun ViralBoostStrictAdMallApp(
                     ) {
                         Column {
                             Text(
-                                text = "⚡ Google AdMob Interstitial (#$timedAdNumber of 2 Browsing Ads)",
+                                text = "⚡ Unity Ads Interstitial (#$timedAdNumber of 2 Browsing Ads)",
                                 color = Color(0xFFFDE047),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp
@@ -1572,7 +1569,7 @@ fun ViralBoostStrictAdMallApp(
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "✓ Real AdMob Impression Registered\n$timedAdRewardText",
+                        text = "✓ Unity Ads Impression Registered\n$timedAdRewardText",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
@@ -1583,13 +1580,13 @@ fun ViralBoostStrictAdMallApp(
                 Button(
                     onClick = {
                         showTimedAdModal = false
-                        actionStatus = "🎁 Browsing Reward credited from AdMob Ad #$timedAdNumber!"
+                        actionStatus = "🎁 Browsing Reward credited from Unity Ad #$timedAdNumber!"
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("btn_close_strict_timed_admob_ad")
+                        .testTag("btn_close_strict_timed_unity_ad")
                 ) {
                     Text(
                         text = "Resume Shopping (Close Ad ✕)",
@@ -1601,7 +1598,7 @@ fun ViralBoostStrictAdMallApp(
     }
 
     // ==========================================
-    // ORDER CHECKOUT ADMOB INTERSTITIAL AD MODAL (Strict 1 at Order Checkout)
+    // ORDER CHECKOUT UNITY INTERSTITIAL AD MODAL (Strict 1 at Order Checkout)
     // ==========================================
     if (showCheckoutAdModal) {
         AlertDialog(
@@ -1610,7 +1607,7 @@ fun ViralBoostStrictAdMallApp(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(text = "📺 ", fontSize = 20.sp)
                     Text(
-                        text = "AdMob Interstitial Ad (Order Verification)",
+                        text = "Unity Interstitial Ad (Order Verification)",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium
                     )

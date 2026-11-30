@@ -65,26 +65,20 @@ import com.example.ui.theme.NeonCyan
 import kotlinx.coroutines.delay
 
 /**
- * Fullscreen Mediated Interstitial Ad view (Google AdMob + Unity Ads BP_Interstitial_Android)
+ * Fullscreen Unity Interstitial Ad view (Unity Ads BP_Interstitial_Android)
  * triggered seamlessly on navigation and milestone events.
  */
 @Composable
 fun InterstitialAdDialog(
-    interstitialUnitId: String = AdManager.activeAdMobInterstitialUnitId,
     unityPlacementId: String = AdManager.activeUnityInterstitialPlacementId,
     onDismiss: () -> Unit
 ) {
     val decision by AdManager.lastInterstitialDecision.collectAsState()
     val mediationState by AdManager.mediationState.collectAsState()
-    val isUnity = decision.network == AdNetwork.UNITY_ADS
     val activeUnityGameId = mediationState.unityGameId.ifBlank { AdManager.activeUnityGameId }
     val activeUnityPlacement = unityPlacementId.ifBlank {
         mediationState.unityInterstitialPlacementId.ifBlank { MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID }
     }
-    val activeAdMobUnit = interstitialUnitId.ifBlank {
-        AdManager.activeAdMobInterstitialUnitId.ifBlank { MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID }
-    }
-    val activeUnitOrPlacement = if (isUnity) activeUnityPlacement else activeAdMobUnit
     var secondsRemaining by remember { mutableIntStateOf(3) }
 
     LaunchedEffect(Unit) {
@@ -149,11 +143,11 @@ fun InterstitialAdDialog(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(if (isUnity) Color(0xFF065F46) else Color(0xFF2563EB))
+                                .background(Color(0xFF065F46))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = if (isUnity) "PRIMARY" else "AdMob + Unity",
+                                text = "LIVE",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -320,7 +314,7 @@ fun InterstitialAdDialog(
                                 maxLines = 1
                             )
                             Text(
-                                text = "Mediated Fallback: ${activeAdMobUnit.take(28)}... • Turn #${decision.requestNumber}",
+                                text = "Live Production Mode • Request #${decision.requestNumber}",
                                 fontSize = 9.5.sp,
                                 color = Color.Gray,
                                 maxLines = 1
@@ -349,7 +343,7 @@ fun InterstitialAdDialog(
 
                 // Footer Notice
                 Text(
-                    text = "Unity Ads ($activeUnityPlacement) & AdMob Interstitial • Tap 'Continue to Feature Screen' or Close [X]",
+                    text = "Unity Ads ($activeUnityPlacement) • Tap 'Continue to Feature Screen' or Close [X]",
                     fontSize = 10.sp,
                     color = Color.Gray,
                     textAlign = TextAlign.Center,

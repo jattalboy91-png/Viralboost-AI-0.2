@@ -332,7 +332,7 @@ fun ProductCatalogImage(
 @Composable
 fun InAppShopsyShoppingMallDialog(
     isVip: Boolean = false,
-    interstitialUnitId: String = MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID,
+    interstitialUnitId: String = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID,
     onRewardAction: (diamonds: Int, coins: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -354,7 +354,7 @@ fun InAppShopsyShoppingMallDialog(
             context = context,
             isVip = isVip,
             milestoneName = name,
-            interstitialUnitId = interstitialUnitId,
+            unityPlacementId = interstitialUnitId,
             onShowInterstitialFallback = { onDismissFallback ->
                 pendingAdDismissAction = {
                     onDismissFallback()
@@ -1368,7 +1368,7 @@ fun InAppShopsyShoppingMallDialog(
             // Fallback Interstitial Simulation Dialog
             if (showAdFallbackDialog) {
                 InterstitialAdDialog(
-                    interstitialUnitId = interstitialUnitId,
+                    unityPlacementId = interstitialUnitId,
                     onDismiss = {
                         showAdFallbackDialog = false
                         pendingAdDismissAction?.invoke()
@@ -1385,7 +1385,7 @@ fun InAppShopsyShoppingMallDialog(
 @Composable
 fun DualActionAffiliateShoppingHubDialog(
     isVip: Boolean = false,
-    interstitialUnitId: String = MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID,
+    interstitialUnitId: String = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID,
     onRewardAction: (diamonds: Int, coins: Int) -> Unit,
     onDismiss: () -> Unit
 ) {

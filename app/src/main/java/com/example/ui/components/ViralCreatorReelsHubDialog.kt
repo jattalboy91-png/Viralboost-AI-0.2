@@ -422,7 +422,7 @@ fun ViralCreatorReelsHubDialog(
             // Fallback Interstitial Ad Dialog
             if (showAdFallbackDialog) {
                 InterstitialAdDialog(
-                    interstitialUnitId = MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID,
+                    unityPlacementId = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID,
                     onDismiss = {
                         showAdFallbackDialog = false
                         val action = pendingAdDismissAction

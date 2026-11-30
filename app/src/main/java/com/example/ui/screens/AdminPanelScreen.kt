@@ -836,12 +836,6 @@ private fun AdminAdMobSettingsDashboard(
     var ownerUpiId by remember(config) { mutableStateOf(config.ownerUpiId) }
     var ownerName by remember(config) { mutableStateOf(config.ownerName) }
     var ownerQrUrl by remember(config) { mutableStateOf(config.ownerQrUrl) }
-    var admobPublisherId by remember(config) { mutableStateOf(config.admobPublisherId) }
-    var admobBannerUnitId by remember(config) { mutableStateOf(config.admobBannerUnitId) }
-    var admobInterstitialUnitId by remember(config) { mutableStateOf(config.admobInterstitialUnitId) }
-    var admobRewardedUnitId by remember(config) { mutableStateOf(config.admobRewardedUnitId) }
-    var admobNativeUnitId by remember(config) { mutableStateOf(config.admobNativeUnitId) }
-    var admobNativeVideoUnitId by remember(config) { mutableStateOf(config.admobNativeVideoUnitId) }
     var unityGameId by remember(config) { mutableStateOf(config.unityGameId) }
     var unityBannerPlacementId by remember(config) { mutableStateOf(config.unityBannerPlacementId) }
     var unityInterstitialPlacementId by remember(config) { mutableStateOf(config.unityInterstitialPlacementId) }
@@ -862,16 +856,12 @@ private fun AdminAdMobSettingsDashboard(
             ownerUpiId = ownerUpiId.trim().ifBlank { MonetizationConstants.OWNER_UPI_ID },
             ownerName = ownerName.trim().ifBlank { MonetizationConstants.OWNER_NAME },
             ownerQrUrl = ownerQrUrl.trim().ifBlank { MonetizationConstants.OWNER_QR_CODE_URL },
-            admobPublisherId = admobPublisherId.trim().ifBlank { MonetizationConstants.ADMOB_PUBLISHER_APP_ID },
-            admobBannerUnitId = admobBannerUnitId.trim().ifBlank { MonetizationConstants.ADMOB_BANNER_UNIT_ID },
-            admobInterstitialUnitId = admobInterstitialUnitId.trim().ifBlank { MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID },
-            admobRewardedUnitId = admobRewardedUnitId.trim().ifBlank { MonetizationConstants.ADMOB_REWARDED_UNIT_ID },
-            admobNativeUnitId = admobNativeUnitId.trim().ifBlank { MonetizationConstants.ADMOB_NATIVE_UNIT_ID },
-            admobNativeVideoUnitId = admobNativeVideoVideoClean(admobNativeVideoUnitId),
             unityGameId = unityGameId.trim().ifBlank { MonetizationConstants.UNITY_GAME_ID },
             unityBannerPlacementId = unityBannerPlacementId.trim().ifBlank { MonetizationConstants.UNITY_BANNER_PLACEMENT_ID },
             unityInterstitialPlacementId = unityInterstitialPlacementId.trim().ifBlank { MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID },
             unityRewardedPlacementId = unityRewardedPlacementId.trim().ifBlank { MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID },
+            unityTestMode = false,
+            unityAdsEnabled = true,
             affiliateTag = affiliateTag.trim().ifBlank { MonetizationConstants.AFFILIATE_TAG },
             appDownloadUrl = appDownloadUrl.trim().ifBlank { MonetizationConstants.buildAppDownloadUrl(affiliateTag) },
             dailyStreakReward = dailyStreakReward.trim().toIntOrNull() ?: 2,
@@ -916,13 +906,13 @@ private fun AdminAdMobSettingsDashboard(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "AdMob Monetization & Architecture",
+                                text = "Unity Ads Live Production Monetization",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                             Text(
-                                text = "Production App ID, Units & Financial Routing",
+                                text = "Game ID 800427608 • Live Production (testMode=false)",
                                 fontSize = 11.sp,
                                 color = NeonCyan
                             )
@@ -942,7 +932,7 @@ private fun AdminAdMobSettingsDashboard(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "All AdMob ad units (Banner, Interstitial, Rewarded Video, Native, Native Video), Owner UPI ID, and Affiliate credentials are saved to local Room Database with immediate synchronous commit. When test IDs are replaced with live production credentials, changes survive app restarts or refreshes without resetting.",
+                    text = "Unity Ads Banner (Banner_Android), Interstitial (Interstitial_Android), Rewarded (Rewarded_Android), Owner UPI ID, and Affiliate credentials are saved to local Room Database with immediate synchronous commit.",
                     fontSize = 11.sp,
                     color = Color.LightGray,
                     lineHeight = 15.sp
@@ -959,30 +949,25 @@ private fun AdminAdMobSettingsDashboard(
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = "Current Active Room DB Credentials",
+                    text = "Current Active Unity Ads & Room DB Credentials",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = GoldAccent
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                ActiveConfigRow("Publisher App ID", config.admobPublisherId)
-                ActiveConfigRow("Banner Ad Unit ID", config.admobBannerUnitId)
-                ActiveConfigRow("Interstitial Unit ID", config.admobInterstitialUnitId)
-                ActiveConfigRow("Rewarded Video Unit ID", config.admobRewardedUnitId)
-                ActiveConfigRow("Native Ad Unit ID", config.admobNativeUnitId)
-                ActiveConfigRow("Native Video Unit ID", config.admobNativeVideoUnitId)
                 ActiveConfigRow("Unity Ads Game ID", config.unityGameId)
                 ActiveConfigRow("Unity Banner Placement", config.unityBannerPlacementId)
                 ActiveConfigRow("Unity Interstitial Placement", config.unityInterstitialPlacementId)
                 ActiveConfigRow("Unity Rewarded Placement", config.unityRewardedPlacementId)
+                ActiveConfigRow("Ad Mode", if (config.unityTestMode) "Test Mode" else "Live Production (testMode=false)")
                 ActiveConfigRow("Owner UPI ID", config.ownerUpiId)
                 ActiveConfigRow("Affiliate Tag", config.affiliateTag)
                 ActiveConfigRow("App Download Link", config.appDownloadUrl)
             }
         }
 
-        // Smart AdMob + Unity Ads (800427608) Mediation & Fallback Live Status Card
+        // Unity Ads Live Status Card
         val mediationTelemetry by com.example.monetization.AdManager.mediationState.collectAsState()
         Card(
             modifier = Modifier
@@ -994,7 +979,7 @@ private fun AdminAdMobSettingsDashboard(
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = "⚡ Smart AdMob + Unity Ads (800427608) Mediation Engine",
+                    text = "⚡ Unity Ads Live Production Engine (800427608)",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = NeonCyan
@@ -1008,12 +993,8 @@ private fun AdminAdMobSettingsDashboard(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 ActiveConfigRow(
-                    "Google AdMob Network",
-                    if (mediationTelemetry.isAdMobActive) "ACTIVE (Rotating 50/50)" else "INACTIVE (Bypassed)"
-                )
-                ActiveConfigRow(
                     "Unity Ads [${mediationTelemetry.unityGameId}]",
-                    if (mediationTelemetry.isUnityAdsActive) "ACTIVE (Rotating 50/50)" else "INACTIVE (Bypassed)"
+                    if (mediationTelemetry.isUnityAdsActive) "ENABLED • Live Production" else "PAUSED"
                 )
                 ActiveConfigRow(
                     "Requests Served (B / I / R)",
@@ -1025,40 +1006,18 @@ private fun AdminAdMobSettingsDashboard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
-                        onClick = {
-                            com.example.monetization.AdManager.setNetworkActiveState(
-                                adMobActive = true,
-                                unityAdsActive = true
-                            )
-                        },
+                        onClick = { com.example.monetization.AdManager.setUnityAdsEnabled(true) },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("Both Active (Rotate)", fontSize = 10.sp, color = SuccessGreen, fontWeight = FontWeight.Bold)
+                        Text("Enable Unity Ads", fontSize = 10.sp, color = SuccessGreen, fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
-                        onClick = {
-                            com.example.monetization.AdManager.setNetworkActiveState(
-                                adMobActive = false,
-                                unityAdsActive = true
-                            )
-                        },
+                        onClick = { com.example.monetization.AdManager.setUnityAdsEnabled(false) },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("Unity Only Fallback", fontSize = 10.sp, color = NeonCyan, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            com.example.monetization.AdManager.setNetworkActiveState(
-                                adMobActive = true,
-                                unityAdsActive = false
-                            )
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("AdMob Only Fallback", fontSize = 10.sp, color = GoldAccent, fontWeight = FontWeight.Bold)
+                        Text("Pause Unity Ads", fontSize = 10.sp, color = GoldAccent, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1079,7 +1038,7 @@ private fun AdminAdMobSettingsDashboard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = statusActionNote
-                            ?: "Changes saved permanently to local Room Database! All AdMob & Unity Ads credentials are running live across the app.",
+                            ?: "Changes saved permanently to local Room Database! Unity Ads credentials are running live across the app.",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White
@@ -1102,72 +1061,7 @@ private fun AdminAdMobSettingsDashboard(
                     .fillMaxWidth()
                     .padding(16.dp)
             ) {
-                // Section 1: AdMob Advertising Unit IDs
-                Text(
-                    text = "1. Google AdMob Advertising Unit IDs",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = NeonCyan
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Replace default test unit IDs with your official production AdMob IDs:",
-                    fontSize = 11.sp,
-                    color = Color.LightGray
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                AdminConfigTextField(
-                    label = "Production AdMob Publisher App ID",
-                    value = admobPublisherId,
-                    onValueChange = { admobPublisherId = it },
-                    testTag = "config_admob_publisher_id"
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                AdminConfigTextField(
-                    label = "AdMob Banner Ad Unit ID",
-                    value = admobBannerUnitId,
-                    onValueChange = { admobBannerUnitId = it },
-                    testTag = "config_admob_banner_id"
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                AdminConfigTextField(
-                    label = "AdMob Interstitial Ad Unit ID",
-                    value = admobInterstitialUnitId,
-                    onValueChange = { admobInterstitialUnitId = it },
-                    testTag = "config_admob_interstitial_id"
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                AdminConfigTextField(
-                    label = "AdMob Rewarded Video Ad Unit ID",
-                    value = admobRewardedUnitId,
-                    onValueChange = { admobRewardedUnitId = it },
-                    testTag = "config_admob_rewarded_id"
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                AdminConfigTextField(
-                    label = "AdMob Native Ad Unit ID",
-                    value = admobNativeUnitId,
-                    onValueChange = { admobNativeUnitId = it },
-                    testTag = "config_admob_native_id"
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                AdminConfigTextField(
-                    label = "AdMob Native Video Ad Unit ID",
-                    value = admobNativeVideoUnitId,
-                    onValueChange = { admobNativeVideoUnitId = it },
-                    onSaveField = { commitConfigToRoomAndMediation("Saved AdMob Native Video Ad Unit ID to Room DB!") },
-                    testTag = "config_admob_native_video_id"
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Section 2: Unity Ads Credentials (Editable with Save, Edit, and Clear/Delete)
+                // Unity Ads Credentials (Editable with Save, Edit, and Clear/Delete)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1175,14 +1069,14 @@ private fun AdminAdMobSettingsDashboard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "2. Unity Ads Mediation & Fallback Credentials",
+                            text = "1. Unity Ads Live Production Credentials",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = NeonCyan
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Edit, Save, or Clear/Delete Unity Game ID & Placement IDs (Synced to Room DB):",
+                            text = "Edit, Save, or Reset Unity Game ID & Placement IDs (Synced to Room DB):",
                             fontSize = 11.sp,
                             color = Color.LightGray
                         )
@@ -1220,7 +1114,7 @@ private fun AdminAdMobSettingsDashboard(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 AdminConfigTextField(
-                    label = "Unity Banner Placement ID (Default: BP_Banner_Android)",
+                    label = "Unity Banner Placement ID (Default: Banner_Android)",
                     value = unityBannerPlacementId,
                     onValueChange = { unityBannerPlacementId = it },
                     onSaveField = {
@@ -1228,14 +1122,14 @@ private fun AdminAdMobSettingsDashboard(
                     },
                     onClearField = {
                         unityBannerPlacementId = ""
-                        statusActionNote = "Cleared Unity Banner Placement ID field — enter a new ID or Save to restore default (BP_Banner_Android)."
+                        statusActionNote = "Cleared Unity Banner Placement ID field — enter a new ID or Save to restore default (Banner_Android)."
                     },
                     testTag = "config_unity_banner_id"
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
                 AdminConfigTextField(
-                    label = "Unity Interstitial Placement ID (Default: BP_Interstitial_Android)",
+                    label = "Unity Interstitial Placement ID (Default: Interstitial_Android)",
                     value = unityInterstitialPlacementId,
                     onValueChange = { unityInterstitialPlacementId = it },
                     onSaveField = {
@@ -1243,14 +1137,14 @@ private fun AdminAdMobSettingsDashboard(
                     },
                     onClearField = {
                         unityInterstitialPlacementId = ""
-                        statusActionNote = "Cleared Unity Interstitial Placement ID field — enter a new ID or Save to restore default (BP_Interstitial_Android)."
+                        statusActionNote = "Cleared Unity Interstitial Placement ID field — enter a new ID or Save to restore default (Interstitial_Android)."
                     },
                     testTag = "config_unity_interstitial_id"
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
                 AdminConfigTextField(
-                    label = "Unity Rewarded Placement ID (Default: BP_Rewarded_Android)",
+                    label = "Unity Rewarded Placement ID (Default: Rewarded_Android)",
                     value = unityRewardedPlacementId,
                     onValueChange = { unityRewardedPlacementId = it },
                     onSaveField = {
@@ -1258,7 +1152,7 @@ private fun AdminAdMobSettingsDashboard(
                     },
                     onClearField = {
                         unityRewardedPlacementId = ""
-                        statusActionNote = "Cleared Unity Rewarded Placement ID field — enter a new ID or Save to restore default (BP_Rewarded_Android)."
+                        statusActionNote = "Cleared Unity Rewarded Placement ID field — enter a new ID or Save to restore default (Rewarded_Android)."
                     },
                     testTag = "config_unity_rewarded_id"
                 )
@@ -1338,7 +1232,7 @@ private fun AdminAdMobSettingsDashboard(
                             unityInterstitialPlacementId = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID
                             unityRewardedPlacementId = MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID
                             commitConfigToRoomAndMediation(
-                                "🔄 Restored & Saved Default Unity IDs (800427608, BP_Banner_Android, BP_Interstitial_Android, BP_Rewarded_Android)"
+                                "🔄 Restored & Saved Default Unity IDs (800427608, Banner_Android, Interstitial_Android, Rewarded_Android)"
                             )
                         },
                         modifier = Modifier
@@ -1522,11 +1416,11 @@ private fun AdminAdMobSettingsDashboard(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Primary Save Action: Syncs AdMob + Unity Ads + UPI to local Room Database
+                // Primary Save Action: Syncs Unity Ads + UPI to local Room Database
                 Button(
                     onClick = {
                         commitConfigToRoomAndMediation(
-                            "Changes saved permanently to local Room Database! All AdMob & Unity Ads (${unityGameId.ifBlank { MonetizationConstants.UNITY_GAME_ID }}) credentials are running live across the app."
+                            "Changes saved permanently to local Room Database! Unity Ads (${unityGameId.ifBlank { MonetizationConstants.UNITY_GAME_ID }}) credentials are running live across the app."
                         )
                     },
                     modifier = Modifier
@@ -1561,12 +1455,6 @@ private fun AdminAdMobSettingsDashboard(
                         ownerUpiId = MonetizationConstants.OWNER_UPI_ID
                         ownerName = MonetizationConstants.OWNER_NAME
                         ownerQrUrl = MonetizationConstants.OWNER_QR_CODE_URL
-                        admobPublisherId = MonetizationConstants.ADMOB_PUBLISHER_APP_ID
-                        admobBannerUnitId = MonetizationConstants.ADMOB_BANNER_UNIT_ID
-                        admobInterstitialUnitId = MonetizationConstants.ADMOB_INTERSTITIAL_UNIT_ID
-                        admobRewardedUnitId = MonetizationConstants.ADMOB_REWARDED_UNIT_ID
-                        admobNativeUnitId = MonetizationConstants.ADMOB_NATIVE_UNIT_ID
-                        admobNativeVideoUnitId = MonetizationConstants.ADMOB_NATIVE_VIDEO_UNIT_ID
                         unityGameId = MonetizationConstants.UNITY_GAME_ID
                         unityBannerPlacementId = MonetizationConstants.UNITY_BANNER_PLACEMENT_ID
                         unityInterstitialPlacementId = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID
@@ -1576,7 +1464,7 @@ private fun AdminAdMobSettingsDashboard(
                         dailyStreakReward = MonetizationConstants.DAILY_STREAK_DIAMOND_REWARD.toString()
                         rewardedAdPayout = MonetizationConstants.REWARDED_AD_DIAMOND_REWARD.toString()
                         commitConfigToRoomAndMediation(
-                            "Reset all AdMob, Unity Ads (800427608), and Owner fields to default system IDs in Room DB."
+                            "Reset Unity Ads (800427608) and Owner fields to default system IDs in Room DB."
                         )
                     },
                     modifier = Modifier
@@ -1601,10 +1489,6 @@ private fun AdminAdMobSettingsDashboard(
             }
         }
     }
-}
-
-private fun admobNativeVideoVideoClean(raw: String): String {
-    return raw.trim().ifBlank { MonetizationConstants.ADMOB_NATIVE_VIDEO_UNIT_ID }
 }
 
 @Composable
