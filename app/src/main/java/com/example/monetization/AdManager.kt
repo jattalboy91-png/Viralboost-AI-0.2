@@ -117,10 +117,10 @@ object AdManager {
     fun isUnityRewardedReady(): Boolean = isUnityRewardedLoaded
 
     /**
-     * Header-bidding placements (prefixed with `BP_`) require server-side auction `adMarkup` + `objectId`
-     * from a mediation SDK (e.g. LevelPlay/MAX). Standalone UnityAds SDK calls without `adMarkup`
-     * fail with `Header bidding load invocation failed: adMarkup is missing; objectId is missing`.
-     * Normalize `BP_*` values to standard standalone non-bidding placements automatically.
+     * Resolves standalone Unity Ads placements, migrating any header-bidding `BP_`
+     * placements (`BP_Banner_Android`, `BP_Interstitial_Android`, `BP_Rewarded_Android`)
+     * to standalone non-bidding placements (`Banner_Android`, `Interstitial_Android`,
+     * `Rewarded_Android`) so `UnityAds.load()` does not fail with missing adMarkup/objectId.
      */
     fun normalizeStandalonePlacement(placementId: String?, format: AdFormat): String {
         val raw = placementId?.trim().orEmpty()
@@ -134,7 +134,7 @@ object AdManager {
             raw.equals("BP_Banner_Android", ignoreCase = true) -> DEFAULT_UNITY_BANNER_PLACEMENT_ID
             raw.equals("BP_Interstitial_Android", ignoreCase = true) -> DEFAULT_UNITY_INTERSTITIAL_PLACEMENT_ID
             raw.equals("BP_Rewarded_Android", ignoreCase = true) -> DEFAULT_UNITY_REWARDED_PLACEMENT_ID
-            raw.startsWith("BP_", ignoreCase = true) -> raw.substring(3).trim().ifBlank { fallback }
+            raw.startsWith("BP_", ignoreCase = true) -> raw.substring(3).ifBlank { fallback }
             else -> raw
         }
     }
@@ -236,7 +236,7 @@ object AdManager {
     /**
      * Loads persisted Unity Ads config from SharedPreferences, restoring the permanent
      * production defaults (800427608, Banner_Android / Interstitial_Android / Rewarded_Android,
-     * testMode = false, enabled = true) if empty or migrating legacy BP_* bidding IDs.
+     * testMode = false, enabled = true) if empty or migrating BP_ bidding IDs.
      */
     fun loadSavedConfig(context: Context) {
         val sp = context.applicationContext.getSharedPreferences(PREFS_UNITY_CONFIG, Context.MODE_PRIVATE)

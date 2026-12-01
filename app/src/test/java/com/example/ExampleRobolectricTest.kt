@@ -809,7 +809,7 @@ class ExampleRobolectricTest {
     assertTrue(AdManager.isUnityAdsActive)
     assertEquals(false, AdManager.activeUnityTestMode)
 
-    // 3. Banner, Interstitial, and Rewarded resolve to standard standalone Unity placements
+    // 3. Banner, Interstitial, and Rewarded resolve to standalone Unity placements
     val bannerReq = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.BANNER)
     assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, bannerReq.network)
     assertEquals("800427608", bannerReq.unityGameId)

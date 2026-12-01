@@ -240,7 +240,7 @@
       PERMANENT_OWNER_AFFILIATE_LINK: 'https://bitli.in/Ff4aE3C',
       INITIAL_COINS: 0,
       INITIAL_DIAMONDS: 0,
-      INITIAL_BONUS_RUPEES: 0,
+      INITIAL_BONUS_RUPEES: 50,
       DAILY_STREAK_REWARD: 2,
       REWARDED_AD_PAYOUT: 5,
       AFFILIATE_SHARE_COINS: 10,
@@ -276,17 +276,17 @@
       unityAdsEnabled: true,
       webAdTagUrl: '',
       affiliateTag: '5665937',
-      welcomeBonusRupees: 0
+      welcomeBonusRupees: 50
     };
 
     function normalizeUnityPlacement(val, fallbackValue) {
       const cleaned = String(val || '').trim();
       if (!cleaned) return fallbackValue;
-      // Standalone Unity Ads SDK cannot load header-bidding BP_* placements without server adMarkup/objectId
-      if (/^bp_/i.test(cleaned)) {
-        const stripped = cleaned.replace(/^bp_/i, '').trim();
-        return stripped || fallbackValue;
-      }
+      const lower = cleaned.toLowerCase();
+      if (lower === 'bp_banner_android') return 'Banner_Android';
+      if (lower === 'bp_interstitial_android') return 'Interstitial_Android';
+      if (lower === 'bp_rewarded_android') return 'Rewarded_Android';
+      if (lower.startsWith('bp_')) return cleaned.slice(3) || fallbackValue;
       return cleaned;
     }
 
@@ -301,7 +301,7 @@
         unityAdsEnabled: src.unityAdsEnabled !== false,
         webAdTagUrl: String(src.webAdTagUrl || '').trim(),
         affiliateTag: String(src.affiliateTag || '').trim() || DEFAULT_APP_CONFIG.affiliateTag,
-        welcomeBonusRupees: Math.max(0, Number(src.welcomeBonusRupees ?? DEFAULT_APP_CONFIG.welcomeBonusRupees) || 0)
+        welcomeBonusRupees: Math.max(0, Number(src.welcomeBonusRupees ?? DEFAULT_APP_CONFIG.welcomeBonusRupees) || 50)
       };
     }
 
@@ -1202,11 +1202,14 @@
           UnityAdEngine.finishInterstitial();
         }
       } else {
+        const hadRewardPending = typeof UnityAdEngine.pendingRewardCallback === 'function';
         UnityAdEngine.pendingRewardCallback = null;
         if (typeof UnityAdEngine.pendingInterstitialCallback === 'function') {
           UnityAdEngine.finishInterstitial();
         }
-        showToast('Unity Ad skipped before completion — no reward credited.', 'info');
+        if (hadRewardPending && stateStr === 'SKIPPED') {
+          showToast('Watch the full ad to unlock your reward.', 'info');
+        }
       }
     };
     window.onUnityAdsShowFailure = function(placementId, err) {
@@ -1214,7 +1217,7 @@
       if (typeof UnityAdEngine.pendingInterstitialCallback === 'function') {
         UnityAdEngine.finishInterstitial();
       }
-      showToast(`Unity Ad unavailable (${placementId || 'Ad'}): ${err || 'No fill right now'}`, 'info');
+      // Never show technical "Unity Ad unavailable / is loading" toast banners to users
     };
     // Backwards-compatible aliases
     window.onUnityAdRewarded = function(placementId) {
@@ -1306,8 +1309,8 @@
       const adDock = document.getElementById('ad-dock-container');
       const isApk = UnityAdEngine.isNativeApk();
       if (appShell) {
-        appShell.classList.toggle('pb-40', !p.isVip && !isApk);
-        appShell.classList.toggle('pb-24', Boolean(p.isVip || isApk));
+        appShell.classList.toggle('pb-40', !p.isVip);
+        appShell.classList.toggle('pb-24', Boolean(p.isVip));
       }
       if (adDock) {
         UnityAdEngine.syncBanner();
@@ -2008,6 +2011,7 @@
         authUiState.emailLoading = false;
       }
 
+      const isNewRegistration = !state.profile.welcomeClaimed;
       const ts = new Date().toISOString();
       const resolvedName = name || fbUser?.displayName || contact.split('@')[0] || 'Creator';
       state.profile.username = resolvedName;
@@ -2020,6 +2024,29 @@
       state.profile.legalAccepted = true;
       state.profile.legalAgreementTimestamp = ts;
       state.profile.welcomeClaimed = true;
+      if (isNewRegistration) {
+        // Crucial Rule: Do NOT auto-activate VIP on signup
+        state.profile.isVip = false;
+        state.profile.planTier = 'FREE_TRIAL';
+        state.profile.vipExpiresAt = 0;
+
+        // Step 1 Credit: ₹50 Welcome Bonus + 5 Diamonds + 250 Coins immediately on new registration
+        const welcomeRs = Math.max(50, Number(appConfigState.welcomeBonusRupees || 50));
+        state.profile.bonusRupees = Number(state.profile.bonusRupees || 0) + welcomeRs;
+        state.profile.diamonds = Number(state.profile.diamonds || 0) + 5;
+        state.profile.lifetimeDiamonds = Number(state.profile.lifetimeDiamonds || 0) + 5;
+        state.profile.coins = Number(state.profile.coins || 0) + 250;
+        state.transactions.unshift({
+          id: 'tx_welcome_' + Date.now(),
+          title: `₹${welcomeRs} Welcome Bonus + 5 💎 + 250 🪙`,
+          subtitle: 'Instant New Creator Registration Bonus',
+          diamonds: 5,
+          coins: 250,
+          earned: true,
+          tag: 'WELCOME',
+          time: Date.now()
+        });
+      }
       state.legalAuditLogs.unshift({
         name: resolvedName,
         contact: state.profile.userContact,
@@ -2030,16 +2057,98 @@
 
       saveState();
       syncProfileToCloud();
+      renderApp();
 
-      const finishSignupUi = () => {
-        renderApp();
-        showToast('🟢 Account Verified & Synced!', 'success');
-      };
-      if (!state.profile.isVip) {
-        UnityAdEngine.showInterstitial('post_signup', finishSignupUi);
+      if (isNewRegistration) {
+        openWelcomeBonusOnboardingModal();
       } else {
-        finishSignupUi();
+        showToast('🟢 Account Verified & Synced!', 'success');
       }
+    }
+
+    function openWelcomeBonusOnboardingModal() {
+      const welcomeRs = Math.max(50, Number(appConfigState.welcomeBonusRupees || 50));
+      openModal(`
+        <div id="welcome-bonus-onboarding-modal" class="space-y-4 text-center">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider">
+            🎉 Step 1 of 2 • New Creator Gift
+          </div>
+          <div class="text-4xl">🎁</div>
+          <h3 class="font-display font-extrabold text-lg text-white leading-snug">
+            ₹${welcomeRs} Instant Welcome Bonus Unlocked
+          </h3>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            Your ViralBoost AI creator wallet has been credited with your starter rewards!
+          </p>
+          <div class="grid grid-cols-3 gap-2">
+            <div class="rounded-xl p-2.5 bg-emerald-950/50 border border-emerald-400/50">
+              <div class="font-display font-extrabold text-base text-emerald-300">₹${welcomeRs}</div>
+              <div class="text-[10px] font-bold text-slate-300">Welcome Bonus</div>
+            </div>
+            <div class="rounded-xl p-2.5 bg-cyan-950/50 border border-cyan-400/50">
+              <div class="font-display font-extrabold text-base text-cyan-300">+5 💎</div>
+              <div class="text-[10px] font-bold text-slate-300">Diamonds</div>
+            </div>
+            <div class="rounded-xl p-2.5 bg-amber-950/50 border border-amber-400/50">
+              <div class="font-display font-extrabold text-base text-amber-300">+250 🪙</div>
+              <div class="text-[10px] font-bold text-slate-300">Coins</div>
+            </div>
+          </div>
+          <button id="welcome-claim-continue-btn" type="button" onclick="claimWelcomeBonusAndOpenVipOffer()" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-display font-extrabold text-xs min-h-[48px] shadow-lg">
+            Claim & Continue →
+          </button>
+        </div>
+      `);
+    }
+
+    function claimWelcomeBonusAndOpenVipOffer() {
+      openPostSignupVipTrialModal();
+    }
+
+    function openPostSignupVipTrialModal() {
+      openModal(`
+        <div id="post-signup-vip-trial-modal" class="space-y-4 text-center">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-300 text-[10px] font-extrabold uppercase tracking-wider">
+            👑 Step 2 of 2 • Exclusive Starter Offer
+          </div>
+          <div class="text-4xl">👑</div>
+          <h3 class="font-display font-extrabold text-lg text-white leading-snug">
+            Unlock 1-Day VIP Trial
+          </h3>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            Watch a short Unity Rewarded Ad to unlock <strong class="text-amber-300">1-Day VIP Pro</strong> (Ad-Free AI Studio, 15 AI Videos/day &amp; VIP Crown) or continue with the Free Plan.
+          </p>
+          <div class="rounded-xl p-3 bg-[#15132B] border border-amber-400/40 text-left space-y-1 text-[11px] text-slate-200">
+            <div>✅ 100% Ad-Free Experience for 24 Hours</div>
+            <div>✅ 15 HD AI Videos &amp; 25 AI Photos Today</div>
+            <div>✅ Bonus +5 💎 &amp; +15 🪙 on Ad Completion</div>
+          </div>
+          <div class="space-y-2 pt-1">
+            <button id="onboarding-watch-ad-vip-btn" type="button" onclick="watchRewardedAdForOnboardingVip()" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400 text-slate-950 font-display font-extrabold text-xs min-h-[48px] shadow-lg">
+              🎬 Watch Ad → 1-Day VIP
+            </button>
+            <button id="onboarding-continue-free-btn" type="button" onclick="continueWithFreePlanOnboarding()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs min-h-[44px]">
+              Continue with Free Plan
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function watchRewardedAdForOnboardingVip() {
+      unlockVipTrialWithRewardedAd();
+    }
+
+    function continueWithFreePlanOnboarding() {
+      state.profile.isVip = false;
+      state.profile.planTier = 'FREE_TRIAL';
+      state.profile.vipExpiresAt = 0;
+      saveState();
+      syncProfileToCloud();
+      closeModal();
+      renderApp();
+      UnityAdEngine.syncBanner();
+      showToast('✅ Free Plan Active — Welcome to ViralBoost AI!', 'success');
     }
 
     function logoutViralBoostAccount() {
@@ -7562,6 +7671,7 @@
         state.profile.planTier = 'AD_REWARDED_1_DAY_VIP';
         state.profile.vipExpiresAt = Date.now() + 86400000;
         creditRewards(5, 15, 'Unity Rewarded 1-Day VIP Trial', `Placement ${CONSTANTS.UNITY_REWARDED_PLACEMENT}`, 'VIP_TRIAL');
+        UnityAdEngine.syncBanner();
         if (!activeOverlay) renderApp();
         showToast('👑 Verified Unity Ad Complete! 1-Day VIP Pro + 5 💎 Unlocked!', 'success');
       }, '1-Day VIP Trial');
@@ -7658,7 +7768,7 @@
         unityTestMode: document.getElementById('cfg-unity-test-mode')?.checked === true,
         webAdTagUrl: (document.getElementById('cfg-web-ad-tag')?.value || '').trim(),
         affiliateTag: (document.getElementById('cfg-affiliate-tag')?.value || '5665937').trim() || '5665937',
-        welcomeBonusRupees: Math.max(0, Math.floor(Number(document.getElementById('cfg-welcome-bonus')?.value ?? 0)))
+        welcomeBonusRupees: Math.max(0, Math.floor(Number(document.getElementById('cfg-welcome-bonus')?.value ?? 50)))
       };
       applyLiveAppConfig(payload);
       if (!cloudUser) {
@@ -8919,6 +9029,7 @@
                 state.profile.legalAccepted = true;
                 state.profile.legalAgreementTimestamp = d.legalAgreementTimestamp || new Date().toISOString();
                 state.profile.isLoggedIn = true;
+                state.profile.welcomeClaimed = true;
                 state.profile.authMethod = d.authMethod || "google";
               }
               saveState();

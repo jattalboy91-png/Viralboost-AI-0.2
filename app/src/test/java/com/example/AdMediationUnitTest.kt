@@ -12,7 +12,7 @@ class AdMediationUnitTest {
 
     @Test
     fun verifyPureUnityAdsCredentialsAndLiveConfig() {
-        // 1. Verify exact Unity Ads Live Production credentials (non-bidding standalone placements)
+        // 1. Verify exact Unity Ads Live Production standalone credentials
         assertEquals("800427608", MonetizationConstants.UNITY_GAME_ID)
         assertEquals("Banner_Android", MonetizationConstants.UNITY_BANNER_PLACEMENT_ID)
         assertEquals("Interstitial_Android", MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID)
@@ -20,7 +20,7 @@ class AdMediationUnitTest {
         assertEquals(false, MonetizationConstants.UNITY_TEST_MODE)
         assertTrue(MonetizationConstants.UNITY_ADS_ENABLED)
 
-        // 1b. Verify header-bidding BP_* placements auto-normalize to standalone placements
+        // 1b. Verify header-bidding BP_* placements auto-migrate to standalone placements
         assertEquals("Banner_Android", AdManager.normalizeStandalonePlacement("BP_Banner_Android", AdFormat.BANNER))
         assertEquals("Interstitial_Android", AdManager.normalizeStandalonePlacement("BP_Interstitial_Android", AdFormat.INTERSTITIAL))
         assertEquals("Rewarded_Android", AdManager.normalizeStandalonePlacement("BP_Rewarded_Android", AdFormat.REWARDED))

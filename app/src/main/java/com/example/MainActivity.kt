@@ -39,9 +39,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -151,7 +154,7 @@ class MainActivity : ComponentActivity() {
         ensureWebViewCacheDirs()
         com.example.util.DailyStreakReminderScheduler.ensureDefaultReminderScheduled(applicationContext)
 
-        // Load persisted Unity Ads config (defaults: Game ID 800427608, testMode = false, standard non-bidding placements)
+        // Load persisted Unity Ads config (defaults: Game ID 800427608, testMode = false, BP_* placements)
         AdManager.loadSavedConfig(applicationContext)
         activeUnityBannerPlacement = AdManager.activeUnityBannerPlacementId
         AdManager.initialize(
@@ -166,6 +169,11 @@ class MainActivity : ComponentActivity() {
                 isBannerLoaded = isUnityBannerLoaded,
                 bannerPlacementId = activeUnityBannerPlacement,
                 onBackPressed = { handleWebBackNavigation() },
+                onSdkReadyForBanner = {
+                    if (shouldShowUnityBanner && !isUnityBannerLoaded) {
+                        triggerUnityBannerFromJs(activeUnityBannerPlacement)
+                    }
+                },
                 createWebView = { createConfiguredWebView() },
                 createUnityBannerView = { placement -> createNativeUnityBannerView(placement) }
             )
@@ -539,11 +547,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun triggerUnityInterstitialFromJs(placementId: String?) {
-        val cleanPlacement = placementId?.trim().orEmpty().ifBlank { AdManager.activeUnityInterstitialPlacementId }
+        val cleanPlacement = AdManager.normalizeStandalonePlacement(
+            placementId ?: AdManager.activeUnityInterstitialPlacementId,
+            AdFormat.INTERSTITIAL
+        )
         AdManager.showUnityPrimaryInterstitial(
             activity = this@MainActivity,
             placementId = cleanPlacement
-        ) { shown, err ->
+        ) { shown, _ ->
             if (shown) {
                 dispatchJs(
                     "if (typeof window.onUnityAdsShowComplete === 'function') { " +
@@ -551,12 +562,12 @@ class MainActivity : ComponentActivity() {
                         "}"
                 )
             } else {
-                val safeErr = err?.ifBlank { "Unity interstitial closed" } ?: "Unity interstitial closed"
+                // Silently finish navigation/action while background UnityAds.load() runs without debug error toasts
                 dispatchJs(
-                    "if (typeof window.onUnityAdsShowFailure === 'function') { " +
-                        "window.onUnityAdsShowFailure(${JSONObject.quote(cleanPlacement)}, ${JSONObject.quote(safeErr)}); " +
+                    "if (typeof window.onUnityAdClosed === 'function') { " +
+                        "window.onUnityAdClosed(); " +
                         "} else if (typeof window.onUnityAdsShowComplete === 'function') { " +
-                        "window.onUnityAdsShowComplete(${JSONObject.quote(cleanPlacement)}, 'COMPLETED'); " +
+                        "window.onUnityAdsShowComplete(${JSONObject.quote(cleanPlacement)}, 'CLOSED'); " +
                         "}"
                 )
             }
@@ -564,7 +575,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun triggerUnityRewardedFromJs(placementId: String?) {
-        val cleanPlacement = placementId?.trim().orEmpty().ifBlank { AdManager.activeUnityRewardedPlacementId }
+        val cleanPlacement = AdManager.normalizeStandalonePlacement(
+            placementId ?: AdManager.activeUnityRewardedPlacementId,
+            AdFormat.REWARDED
+        )
         AdManager.showUnityPrimaryRewarded(
             activity = this@MainActivity,
             placementId = cleanPlacement
@@ -585,7 +599,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 else -> {
-                    val safeErr = err?.ifBlank { "No ad fill available right now" } ?: "No ad fill available right now"
+                    val safeErr = err.orEmpty()
                     dispatchJs(
                         "if (typeof window.onUnityAdsShowFailure === 'function') { " +
                             "window.onUnityAdsShowFailure(${JSONObject.quote(cleanPlacement)}, ${JSONObject.quote(safeErr)}); " +
@@ -833,32 +847,42 @@ private fun ViralBoostWebShell(
     isBannerLoaded: Boolean,
     bannerPlacementId: String,
     onBackPressed: () -> Unit,
+    onSdkReadyForBanner: () -> Unit,
     createWebView: () -> WebView,
     createUnityBannerView: (String) -> BannerView
 ) {
+    val mediationState by AdManager.mediationState.collectAsState()
+
+    LaunchedEffect(mediationState.isUnityAdsInitialized, showBannerSlot, bannerPlacementId) {
+        if (mediationState.isUnityAdsInitialized && showBannerSlot) {
+            onSdkReadyForBanner()
+        }
+    }
+
     BackHandler {
         onBackPressed()
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF070712))
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         AndroidView(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             factory = { createWebView() }
         )
 
+        // Mount Unity Banner (BP_Banner_Android) directly above the bottom navigation bar for Free-Tier users
         if (showBannerSlot) {
             Box(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 66.dp)
                     .fillMaxWidth()
                     .height(if (isBannerLoaded) 50.dp else 0.dp)
-                    .background(Color(0xFF070712)),
+                    .background(if (isBannerLoaded) Color(0xFF070712) else Color.Transparent),
                 contentAlignment = Alignment.Center
             ) {
                 androidx.compose.runtime.key(bannerPlacementId) {
