@@ -11,11 +11,11 @@ object MonetizationConstants {
     const val OWNER_ADMIN_EMAIL = "Amit2653@ptyes"
     const val OWNER_PASSKEY = "admin2653"
 
-    // 2. Unity Ads Live Production Credentials (Game ID: 800427608, testMode = false, non-bidding standalone placements)
+    // 2. Unity Ads Live Production Credentials (Game ID: 800427608, testMode = false)
     const val UNITY_GAME_ID = "800427608"
-    const val UNITY_BANNER_PLACEMENT_ID = "Banner_Android"
-    const val UNITY_INTERSTITIAL_PLACEMENT_ID = "Interstitial_Android"
-    const val UNITY_REWARDED_PLACEMENT_ID = "Rewarded_Android"
+    const val UNITY_BANNER_PLACEMENT_ID = "BP_Banner_Android"
+    const val UNITY_INTERSTITIAL_PLACEMENT_ID = "BP_Interstitial_Android"
+    const val UNITY_REWARDED_PLACEMENT_ID = "BP_Rewarded_Android"
     const val UNITY_TEST_MODE = false
     const val UNITY_ADS_ENABLED = true
 

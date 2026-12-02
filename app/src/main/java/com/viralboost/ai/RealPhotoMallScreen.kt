@@ -154,7 +154,7 @@ fun ViralBoostStrictAdMallApp(
                     )
                     timedAdNumber = 2
                     timedAdTitle = "Unity Interstitial Ad (35s Festive Special)"
-                    timedAdSubtitle = "Strict Timed Ad #2 of 2 • Triggered at 35s • Unity [${mediationState.unityInterstitialPlacementId.ifBlank { "Interstitial_Android" }}]"
+                    timedAdSubtitle = "Strict Timed Ad #2 of 2 • Triggered at 35s • Unity [${mediationState.unityInterstitialPlacementId.ifBlank { "BP_Interstitial_Android" }}]"
                     timedAdRewardText = "🎁 35s Browsing Bonus: +3 Coins 🪙 Credited!"
                     showTimedAdModal = true
                 }

@@ -796,9 +796,9 @@ class ExampleRobolectricTest {
 
     // 1. Verify exact Unity Ads Live Production credentials
     assertEquals("800427608", MonetizationConstants.UNITY_GAME_ID)
-    assertEquals("Banner_Android", MonetizationConstants.UNITY_BANNER_PLACEMENT_ID)
-    assertEquals("Interstitial_Android", MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID)
-    assertEquals("Rewarded_Android", MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID)
+    assertEquals("BP_Banner_Android", MonetizationConstants.UNITY_BANNER_PLACEMENT_ID)
+    assertEquals("BP_Interstitial_Android", MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID)
+    assertEquals("BP_Rewarded_Android", MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID)
     assertEquals(false, MonetizationConstants.UNITY_TEST_MODE)
     assertTrue(MonetizationConstants.UNITY_ADS_ENABLED)
 
@@ -809,21 +809,21 @@ class ExampleRobolectricTest {
     assertTrue(AdManager.isUnityAdsActive)
     assertEquals(false, AdManager.activeUnityTestMode)
 
-    // 3. Banner, Interstitial, and Rewarded resolve to standalone Unity placements
+    // 3. Banner, Interstitial, and Rewarded resolve to BP_* Unity placements
     val bannerReq = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.BANNER)
     assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, bannerReq.network)
     assertEquals("800427608", bannerReq.unityGameId)
-    assertEquals("Banner_Android", bannerReq.unitOrPlacementId)
+    assertEquals("BP_Banner_Android", bannerReq.unitOrPlacementId)
 
     val interstitialReq = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.INTERSTITIAL)
     assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, interstitialReq.network)
     assertEquals("800427608", interstitialReq.unityGameId)
-    assertEquals("Interstitial_Android", interstitialReq.unitOrPlacementId)
+    assertEquals("BP_Interstitial_Android", interstitialReq.unitOrPlacementId)
 
     val rewardedReq = AdManager.selectNextMediatedAd(com.example.monetization.AdFormat.REWARDED)
     assertEquals(com.example.monetization.AdNetwork.UNITY_ADS, rewardedReq.network)
     assertEquals("800427608", rewardedReq.unityGameId)
-    assertEquals("Rewarded_Android", rewardedReq.unitOrPlacementId)
+    assertEquals("BP_Rewarded_Android", rewardedReq.unitOrPlacementId)
 
     AdManager.resetMediationCounters()
   }

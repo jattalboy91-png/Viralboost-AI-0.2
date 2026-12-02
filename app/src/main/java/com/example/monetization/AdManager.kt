@@ -3,16 +3,21 @@ package com.example.monetization
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.example.data.local.AppConfig
 import com.unity3d.ads.IUnityAdsInitializationListener
 import com.unity3d.ads.IUnityAdsLoadListener
 import com.unity3d.ads.IUnityAdsShowListener
 import com.unity3d.ads.UnityAds
+import com.unity3d.ads.UnityAdsLoadOptions
 import com.unity3d.ads.UnityAdsShowOptions
+import com.unity3d.ads.metadata.MetaData
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
 
 fun Context.findActivity(): Activity? {
@@ -92,35 +97,115 @@ object AdManager {
     const val DEFAULT_UNITY_TEST_MODE = MonetizationConstants.UNITY_TEST_MODE
     const val DEFAULT_UNITY_ADS_ENABLED = MonetizationConstants.UNITY_ADS_ENABLED
 
-    // Unity Ads placement readiness & loading guards
+    private const val BASE_RETRY_DELAY_MS = 3_000L
+    private const val MAX_RETRY_DELAY_MS = 24_000L
+    private const val PENDING_REWARDED_SHOW_WINDOW_MS = 6_000L
+
+    private val mainHandler: Handler? by lazy {
+        try {
+            val looper = Looper.getMainLooper()
+            if (looper != null) Handler(looper) else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     @Volatile
-    private var isUnityInterstitialLoaded = false
+    private var appContextRef: Context? = null
+
+    @Volatile
+    private var onUnityInitializedListener: (() -> Unit)? = null
+
+    // Explicit Unity Ads readiness flags
+    @Volatile
+    var isInterstitialReady: Boolean = false
+        private set
+
+    @Volatile
+    var isRewardedReady: Boolean = false
+        private set
 
     @Volatile
     private var isUnityInterstitialLoading = false
 
     @Volatile
-    private var lastInterstitialFailedAtMs = 0L
-
-    @Volatile
-    private var isUnityRewardedLoaded = false
-
-    @Volatile
     private var isUnityRewardedLoading = false
 
+    private var interstitialRetryAttempt = 0
+    private var rewardedRetryAttempt = 0
+    private var interstitialRetryRunnable: Runnable? = null
+    private var rewardedRetryRunnable: Runnable? = null
+
+    // Smart Unlisted-APK Fill Protection: tracks consecutive NO_FILL in testMode=false
     @Volatile
-    private var lastRewardedFailedAtMs = 0L
+    private var consecutiveNoFillCount = 0
 
-    private const val LOAD_FAILURE_BACKOFF_MS = 10_000L
+    @Volatile
+    private var sessionTestModeOverride = false
 
-    fun isUnityInterstitialReady(): Boolean = isUnityInterstitialLoaded
-    fun isUnityRewardedReady(): Boolean = isUnityRewardedLoaded
+    // In-session fallback if Unity Dashboard rejects BP_* with header-bidding INVALID_ARGUMENT
+    @Volatile
+    private var bannerNonBiddingFallbackActive = false
+
+    @Volatile
+    private var interstitialNonBiddingFallbackActive = false
+
+    @Volatile
+    private var rewardedNonBiddingFallbackActive = false
+
+    // Permanent per-session guard when Unity Dashboard has neither BP_* bidding nor waterfall placement configured
+    @Volatile
+    private var bannerPlacementUnavailable = false
+
+    @Volatile
+    private var interstitialPlacementUnavailable = false
+
+    @Volatile
+    private var rewardedPlacementUnavailable = false
+
+    // Pending Rewarded Auto-Show when user taps Watch Rewarded Ad while preload is in flight
+    private var pendingRewardedActivityRef: WeakReference<Activity>? = null
+    private var pendingRewardedPlacement: String = DEFAULT_UNITY_REWARDED_PLACEMENT_ID
+    private var pendingRewardedCallback: ((completed: Boolean, skipped: Boolean, errorMessage: String?) -> Unit)? = null
+    private var pendingRewardedTimeoutRunnable: Runnable? = null
+
+    fun isUnityInterstitialReady(): Boolean = isInterstitialReady
+    fun isUnityRewardedReady(): Boolean = isRewardedReady
+    fun isBannerNonBiddingFallbackActive(): Boolean = bannerNonBiddingFallbackActive
+
+    fun isPlacementUnavailable(format: AdFormat): Boolean = when (format) {
+        AdFormat.BANNER -> bannerPlacementUnavailable
+        AdFormat.INTERSTITIAL -> interstitialPlacementUnavailable
+        AdFormat.REWARDED -> rewardedPlacementUnavailable
+    }
+
+    fun markPlacementUnavailable(format: AdFormat, reason: String = "") {
+        when (format) {
+            AdFormat.BANNER -> bannerPlacementUnavailable = true
+            AdFormat.INTERSTITIAL -> {
+                interstitialPlacementUnavailable = true
+                interstitialRetryAttempt = 0
+                cancelInterstitialRetry()
+            }
+            AdFormat.REWARDED -> {
+                rewardedPlacementUnavailable = true
+                rewardedRetryAttempt = 0
+                cancelRewardedRetry()
+            }
+        }
+        if (reason.isNotBlank()) {
+            syncTelemetry("Unity $format unavailable on Dashboard: $reason")
+        }
+    }
+
+    fun setOnUnityInitializedListener(listener: (() -> Unit)?) {
+        onUnityInitializedListener = listener
+    }
 
     /**
-     * Resolves standalone Unity Ads placements, migrating any header-bidding `BP_`
-     * placements (`BP_Banner_Android`, `BP_Interstitial_Android`, `BP_Rewarded_Android`)
-     * to standalone non-bidding placements (`Banner_Android`, `Interstitial_Android`,
-     * `Rewarded_Android`) so `UnityAds.load()` does not fail with missing adMarkup/objectId.
+     * Resolves active Unity Ads placements, defaulting blank values to the primary
+     * production IDs (`BP_Banner_Android`, `BP_Interstitial_Android`, `BP_Rewarded_Android`)
+     * while preserving explicit Waterfall placement IDs configured in the Admin Panel.
      */
     fun normalizeStandalonePlacement(placementId: String?, format: AdFormat): String {
         val raw = placementId?.trim().orEmpty()
@@ -129,14 +214,65 @@ object AdManager {
             AdFormat.INTERSTITIAL -> DEFAULT_UNITY_INTERSTITIAL_PLACEMENT_ID
             AdFormat.REWARDED -> DEFAULT_UNITY_REWARDED_PLACEMENT_ID
         }
-        if (raw.isBlank()) return fallback
-        return when {
-            raw.equals("BP_Banner_Android", ignoreCase = true) -> DEFAULT_UNITY_BANNER_PLACEMENT_ID
-            raw.equals("BP_Interstitial_Android", ignoreCase = true) -> DEFAULT_UNITY_INTERSTITIAL_PLACEMENT_ID
-            raw.equals("BP_Rewarded_Android", ignoreCase = true) -> DEFAULT_UNITY_REWARDED_PLACEMENT_ID
-            raw.startsWith("BP_", ignoreCase = true) -> raw.substring(3).ifBlank { fallback }
-            else -> raw
+        return raw.ifBlank { fallback }
+    }
+
+    /**
+     * Resolves the effective runtime placement for Unity SDK calls without
+     * rewriting configured placement names to unconfigured fallback IDs.
+     */
+    fun resolveEffectivePlacement(format: AdFormat, configuredPlacement: String? = null): String {
+        return normalizeStandalonePlacement(
+            configuredPlacement ?: defaultUnityPlacementForFormat(format),
+            format
+        )
+    }
+
+    fun markHeaderBiddingFallbackForFormat(format: AdFormat): String {
+        when (format) {
+            AdFormat.BANNER -> bannerNonBiddingFallbackActive = true
+            AdFormat.INTERSTITIAL -> interstitialNonBiddingFallbackActive = true
+            AdFormat.REWARDED -> rewardedNonBiddingFallbackActive = true
         }
+        return resolveEffectivePlacement(format)
+    }
+
+    fun isHeaderBiddingPlacementId(placementId: String?): Boolean {
+        val clean = placementId?.trim().orEmpty()
+        return clean.startsWith("BP_", ignoreCase = true)
+    }
+
+    fun canInvokeStandaloneLoad(
+        placementId: String?,
+        adMarkup: String? = null,
+        objectId: String? = null
+    ): Boolean {
+        if (!isHeaderBiddingPlacementId(placementId)) return true
+        return !adMarkup.isNullOrBlank() && !objectId.isNullOrBlank()
+    }
+
+    fun isHeaderBiddingArgumentError(errorMessage: String?): Boolean {
+        val msg = errorMessage?.lowercase().orEmpty()
+        return msg.contains("admarkup") ||
+            msg.contains("objectid") ||
+            msg.contains("header bidding")
+    }
+
+    fun isNonRetryablePlacementMessage(errorMessage: String?): Boolean {
+        val msg = errorMessage?.lowercase().orEmpty()
+        return msg.contains("no placement configured") ||
+            msg.contains("placement not found") ||
+            msg.contains("invalid placement") ||
+            isHeaderBiddingArgumentError(msg)
+    }
+
+    fun isNonRetryableLoadError(
+        error: UnityAds.UnityAdsLoadError?,
+        errorMessage: String?
+    ): Boolean {
+        return error == UnityAds.UnityAdsLoadError.INVALID_ARGUMENT ||
+            error == UnityAds.UnityAdsLoadError.INITIALIZE_FAILED ||
+            isNonRetryablePlacementMessage(errorMessage)
     }
 
     // Initialization & active flags
@@ -152,7 +288,6 @@ object AdManager {
     var activeUnityTestMode: Boolean = DEFAULT_UNITY_TEST_MODE
         private set
 
-    // Live production Unity Ads credentials (persisted in SharedPreferences & Room DB with permanent fallbacks)
     @Volatile
     var activeUnityGameId: String = DEFAULT_UNITY_GAME_ID
         private set
@@ -235,11 +370,13 @@ object AdManager {
 
     /**
      * Loads persisted Unity Ads config from SharedPreferences, restoring the permanent
-     * production defaults (800427608, Banner_Android / Interstitial_Android / Rewarded_Android,
-     * testMode = false, enabled = true) if empty or migrating BP_ bidding IDs.
+     * production defaults (800427608, BP_Banner_Android / BP_Interstitial_Android / BP_Rewarded_Android,
+     * testMode = false, enabled = true) if empty or migrating legacy IDs.
      */
     fun loadSavedConfig(context: Context) {
-        val sp = context.applicationContext.getSharedPreferences(PREFS_UNITY_CONFIG, Context.MODE_PRIVATE)
+        val appContext = context.applicationContext ?: context
+        appContextRef = appContext
+        val sp = appContext.getSharedPreferences(PREFS_UNITY_CONFIG, Context.MODE_PRIVATE)
         val rawGameId = sp.getString(KEY_GAME_ID, DEFAULT_UNITY_GAME_ID)
         val rawBanner = sp.getString(KEY_BANNER_ID, DEFAULT_UNITY_BANNER_PLACEMENT_ID)
         val rawInterstitial = sp.getString(KEY_INTERSTITIAL_ID, DEFAULT_UNITY_INTERSTITIAL_PLACEMENT_ID)
@@ -249,7 +386,7 @@ object AdManager {
         val savedBanner = normalizeStandalonePlacement(rawBanner, AdFormat.BANNER)
         val savedInterstitial = normalizeStandalonePlacement(rawInterstitial, AdFormat.INTERSTITIAL)
         val savedRewarded = normalizeStandalonePlacement(rawRewarded, AdFormat.REWARDED)
-        val savedTestMode = sp.getBoolean(KEY_TEST_MODE, DEFAULT_UNITY_TEST_MODE)
+        val savedTestMode = if (sessionTestModeOverride) true else sp.getBoolean(KEY_TEST_MODE, DEFAULT_UNITY_TEST_MODE)
         val savedEnabled = sp.getBoolean(KEY_ADS_ENABLED, DEFAULT_UNITY_ADS_ENABLED)
 
         activeUnityGameId = savedGameId
@@ -269,15 +406,33 @@ object AdManager {
                 .putString(KEY_BANNER_ID, savedBanner)
                 .putString(KEY_INTERSTITIAL_ID, savedInterstitial)
                 .putString(KEY_REWARDED_ID, savedRewarded)
-                .putBoolean(KEY_TEST_MODE, savedTestMode)
+                .putBoolean(KEY_TEST_MODE, DEFAULT_UNITY_TEST_MODE)
                 .putBoolean(KEY_ADS_ENABLED, savedEnabled)
                 .apply()
         }
     }
 
     /**
+     * Applies Unity GDPR & Privacy consent metadata prior to initialization so
+     * ad auctions do not block fills in India/global regions.
+     */
+    fun applyUnityPrivacyMetadata(context: Context) {
+        try {
+            val gdprMetaData = MetaData(context)
+            gdprMetaData["gdpr.consent"] = true
+            gdprMetaData.commit()
+
+            val privacyMetaData = MetaData(context)
+            privacyMetaData["privacy.consent"] = true
+            privacyMetaData.commit()
+        } catch (e: Throwable) {
+            Log.w(TAG, "Unity privacy metadata note: ${e.message}")
+        }
+    }
+
+    /**
      * Initializes real live Unity Ads SDK (Game ID: 800427608, testMode = false)
-     * and immediately preloads Interstitial & Rewarded placements.
+     * with GDPR/Privacy metadata and immediately preloads Interstitial & Rewarded placements.
      */
     fun initialize(
         context: Context,
@@ -285,16 +440,18 @@ object AdManager {
         testMode: Boolean = activeUnityTestMode
     ) {
         val appContext = context.applicationContext ?: context
+        appContextRef = appContext
         loadSavedConfig(appContext)
         val resolvedGameId = unityGameId.trim().ifBlank { activeUnityGameId.ifBlank { DEFAULT_UNITY_GAME_ID } }
+        val effectiveTestMode = if (sessionTestModeOverride) true else testMode
         activeUnityGameId = resolvedGameId
-        activeUnityTestMode = testMode
+        activeUnityTestMode = effectiveTestMode
         if (!isUnityAdsActive) {
             syncTelemetry("Unity Ads paused by Admin config")
             return
         }
-        initializeUnityAdsSdk(appContext, resolvedGameId, testMode)
-        syncTelemetry("Unity Ads Live Production (Game ID: $resolvedGameId, testMode=$testMode) Initialized")
+        initializeUnityAdsSdk(appContext, resolvedGameId, effectiveTestMode, forceReinit = false)
+        syncTelemetry("Unity Ads Live Production (Game ID: $resolvedGameId, testMode=$effectiveTestMode) Initialized")
     }
 
     /**
@@ -310,12 +467,15 @@ object AdManager {
         enabled: Boolean
     ) {
         val appContext = context.applicationContext ?: context
+        appContextRef = appContext
         val cleanGameId = gameId?.trim().orEmpty().ifBlank { DEFAULT_UNITY_GAME_ID }
         val cleanBanner = normalizeStandalonePlacement(bannerId, AdFormat.BANNER)
         val cleanInterstitial = normalizeStandalonePlacement(interstitialId, AdFormat.INTERSTITIAL)
         val cleanRewarded = normalizeStandalonePlacement(rewardedId, AdFormat.REWARDED)
+        val effectiveTestMode = if (sessionTestModeOverride) true else testMode
 
-        val needsReinit = cleanGameId != activeUnityGameId || testMode != activeUnityTestMode
+        val needsReinit = cleanGameId != activeUnityGameId || effectiveTestMode != activeUnityTestMode
+        val bannerChanged = cleanBanner != activeUnityBannerPlacementId
         val interstitialChanged = cleanInterstitial != activeUnityInterstitialPlacementId
         val rewardedChanged = cleanRewarded != activeUnityRewardedPlacementId
 
@@ -323,8 +483,21 @@ object AdManager {
         activeUnityBannerPlacementId = cleanBanner
         activeUnityInterstitialPlacementId = cleanInterstitial
         activeUnityRewardedPlacementId = cleanRewarded
-        activeUnityTestMode = testMode
+        activeUnityTestMode = effectiveTestMode
         isUnityAdsActive = enabled
+
+        if (needsReinit || bannerChanged) {
+            bannerNonBiddingFallbackActive = false
+            bannerPlacementUnavailable = false
+        }
+        if (needsReinit || interstitialChanged) {
+            interstitialNonBiddingFallbackActive = false
+            interstitialPlacementUnavailable = false
+        }
+        if (needsReinit || rewardedChanged) {
+            rewardedNonBiddingFallbackActive = false
+            rewardedPlacementUnavailable = false
+        }
 
         appContext.getSharedPreferences(PREFS_UNITY_CONFIG, Context.MODE_PRIVATE).edit()
             .putString(KEY_GAME_ID, cleanGameId)
@@ -338,38 +511,37 @@ object AdManager {
         if (enabled) {
             if (needsReinit) {
                 isUnityAdsInitialized = false
-                isUnityInterstitialLoaded = false
+                isInterstitialReady = false
                 isUnityInterstitialLoading = false
-                isUnityRewardedLoaded = false
+                isRewardedReady = false
                 isUnityRewardedLoading = false
-                initializeUnityAdsSdk(appContext, cleanGameId, testMode)
+                interstitialRetryAttempt = 0
+                rewardedRetryAttempt = 0
+                initializeUnityAdsSdk(appContext, cleanGameId, effectiveTestMode, forceReinit = true)
             } else {
                 if (interstitialChanged) {
-                    isUnityInterstitialLoaded = false
+                    isInterstitialReady = false
                     isUnityInterstitialLoading = false
-                    lastInterstitialFailedAtMs = 0L
+                    interstitialRetryAttempt = 0
                 }
                 if (rewardedChanged) {
-                    isUnityRewardedLoaded = false
+                    isRewardedReady = false
                     isUnityRewardedLoading = false
-                    lastRewardedFailedAtMs = 0L
+                    rewardedRetryAttempt = 0
                 }
-                if (!isUnityInterstitialLoaded && !isUnityInterstitialLoading) {
+                if (!isInterstitialReady && !isUnityInterstitialLoading && !interstitialPlacementUnavailable) {
                     loadUnityInterstitial(cleanInterstitial)
                 }
-                if (!isUnityRewardedLoaded && !isUnityRewardedLoading) {
+                if (!isRewardedReady && !isUnityRewardedLoading && !rewardedPlacementUnavailable) {
                     loadUnityRewarded(cleanRewarded)
                 }
             }
         }
         syncTelemetry(
-            "Unity Config Synced: Game=$cleanGameId | B=$cleanBanner | I=$cleanInterstitial | R=$cleanRewarded | testMode=$testMode | enabled=$enabled"
+            "Unity Config Synced: Game=$cleanGameId | B=$cleanBanner | I=$cleanInterstitial | R=$cleanRewarded | testMode=$effectiveTestMode | enabled=$enabled"
         )
     }
 
-    /**
-     * Dynamically syncs Unity Ads credentials stored in the local Room Database (AppConfig).
-     */
     fun syncCredentialsFromConfig(
         config: AppConfig,
         context: Context? = null
@@ -389,12 +561,29 @@ object AdManager {
                 enabled = config.unityAdsEnabled
             )
         } else {
+            val gameChanged = newGameId != activeUnityGameId
+            val bannerChanged = newBanner != activeUnityBannerPlacementId
+            val interstitialChanged = newInterstitial != activeUnityInterstitialPlacementId
+            val rewardedChanged = newRewarded != activeUnityRewardedPlacementId
+
             activeUnityGameId = newGameId
             activeUnityBannerPlacementId = newBanner
             activeUnityInterstitialPlacementId = newInterstitial
             activeUnityRewardedPlacementId = newRewarded
-            activeUnityTestMode = config.unityTestMode
+            activeUnityTestMode = if (sessionTestModeOverride) true else config.unityTestMode
             isUnityAdsActive = config.unityAdsEnabled
+            if (gameChanged || bannerChanged) {
+                bannerNonBiddingFallbackActive = false
+                bannerPlacementUnavailable = false
+            }
+            if (gameChanged || interstitialChanged) {
+                interstitialNonBiddingFallbackActive = false
+                interstitialPlacementUnavailable = false
+            }
+            if (gameChanged || rewardedChanged) {
+                rewardedNonBiddingFallbackActive = false
+                rewardedPlacementUnavailable = false
+            }
             syncTelemetry("Room DB Synced: Unity Game ID=$activeUnityGameId | B=$newBanner | I=$newInterstitial | R=$newRewarded")
         }
     }
@@ -402,33 +591,41 @@ object AdManager {
     private fun initializeUnityAdsSdk(
         context: Context,
         gameId: String = DEFAULT_UNITY_GAME_ID,
-        testMode: Boolean = DEFAULT_UNITY_TEST_MODE
+        testMode: Boolean = DEFAULT_UNITY_TEST_MODE,
+        forceReinit: Boolean = false
     ) {
         val cleanGameId = gameId.trim().ifBlank { DEFAULT_UNITY_GAME_ID }
+        val appContext = context.applicationContext ?: context
+        appContextRef = appContext
         try {
-            if (UnityAds.isInitialized) {
+            applyUnityPrivacyMetadata(appContext)
+            if (!forceReinit && UnityAds.isInitialized) {
                 isUnityAdsInitialized = true
-                if (!isUnityInterstitialLoaded && !isUnityInterstitialLoading) {
+                if (!isInterstitialReady && !isUnityInterstitialLoading) {
                     loadUnityInterstitial(activeUnityInterstitialPlacementId)
                 }
-                if (!isUnityRewardedLoaded && !isUnityRewardedLoading) {
+                if (!isRewardedReady && !isUnityRewardedLoading) {
                     loadUnityRewarded(activeUnityRewardedPlacementId)
                 }
+                onUnityInitializedListener?.invoke()
                 syncTelemetry("Unity Ads ($cleanGameId) Ready")
                 return
             }
 
             UnityAds.initialize(
-                context,
+                appContext,
                 cleanGameId,
                 testMode,
                 object : IUnityAdsInitializationListener {
                     override fun onInitializationComplete() {
                         Log.d(TAG, "Unity Ads Initialized (Game ID: $cleanGameId, testMode=$testMode)")
                         isUnityAdsInitialized = true
-                        syncTelemetry("Unity Ads ($cleanGameId) Live & Preloading Placements")
+                        interstitialRetryAttempt = 0
+                        rewardedRetryAttempt = 0
+                        syncTelemetry("Unity Ads ($cleanGameId, testMode=$testMode) Live & Preloading Placements")
                         loadUnityInterstitial(activeUnityInterstitialPlacementId)
                         loadUnityRewarded(activeUnityRewardedPlacementId)
+                        onUnityInitializedListener?.invoke()
                     }
 
                     override fun onInitializationFailed(
@@ -448,6 +645,48 @@ object AdManager {
         }
     }
 
+    /**
+     * Smart Unlisted-APK Fill Protection:
+     * When testMode = false hits NO_FILL twice in a row (common on unsigned/unlisted APKs),
+     * switch to testMode = true for this session and re-initialize Unity Ads so the
+     * official Unity Ads test player opens cleanly.
+     */
+    fun recordNoFillAndMaybeActivateSessionTestMode(context: Context? = appContextRef) {
+        if (activeUnityTestMode || sessionTestModeOverride) return
+        consecutiveNoFillCount += 1
+        if (consecutiveNoFillCount < 2) return
+
+        val ctx = context ?: appContextRef ?: return
+        sessionTestModeOverride = true
+        activeUnityTestMode = true
+        isInterstitialReady = false
+        isUnityInterstitialLoading = false
+        isRewardedReady = false
+        isUnityRewardedLoading = false
+        interstitialRetryAttempt = 0
+        rewardedRetryAttempt = 0
+        cancelPendingRetries()
+
+        Log.w(TAG, "2x NO_FILL in live mode — activating session testMode=true for unlisted APK playback")
+        initializeUnityAdsSdk(ctx, activeUnityGameId, testMode = true, forceReinit = true)
+        syncTelemetry("Unlisted APK Fill Protection: switched session to testMode=true")
+    }
+
+    private fun cancelInterstitialRetry() {
+        interstitialRetryRunnable?.let { mainHandler?.removeCallbacks(it) }
+        interstitialRetryRunnable = null
+    }
+
+    private fun cancelRewardedRetry() {
+        rewardedRetryRunnable?.let { mainHandler?.removeCallbacks(it) }
+        rewardedRetryRunnable = null
+    }
+
+    private fun cancelPendingRetries() {
+        cancelInterstitialRetry()
+        cancelRewardedRetry()
+    }
+
     fun setUnityAdsEnabled(enabled: Boolean) {
         isUnityAdsActive = enabled
         syncTelemetry("Unity Ads ($activeUnityGameId) ${if (enabled) "ENABLED" else "DISABLED"}")
@@ -458,12 +697,13 @@ object AdManager {
         interstitialRequestCounter.set(0)
         rewardedRequestCounter.set(0)
         isUnityAdsActive = DEFAULT_UNITY_ADS_ENABLED
-        activeUnityTestMode = DEFAULT_UNITY_TEST_MODE
+        activeUnityTestMode = if (sessionTestModeOverride) true else DEFAULT_UNITY_TEST_MODE
         syncTelemetry("Unity Ads counters & production state reset")
     }
 
     fun reportNetworkSuccess(network: AdNetwork, format: AdFormat) {
-        syncTelemetry("Unity Ads served $format (${defaultUnityPlacementForFormat(format)})")
+        consecutiveNoFillCount = 0
+        syncTelemetry("Unity Ads served $format (${resolveEffectivePlacement(format)})")
     }
 
     fun reportNetworkFailure(network: AdNetwork, format: AdFormat, errorReason: String = "") {
@@ -506,13 +746,14 @@ object AdManager {
     }
 
     // =========================================================================
-    // UNITY INTERSTITIAL (Interstitial_Android)
+    // UNITY INTERSTITIAL (BP_Interstitial_Android)
     // =========================================================================
 
     fun loadInterstitial(
         context: Context,
         unityPlacementId: String = activeUnityInterstitialPlacementId
     ) {
+        appContextRef = context.applicationContext ?: context
         if (!isUnityAdsActive) return
         if (!UnityAds.isInitialized) {
             initialize(context)
@@ -521,45 +762,83 @@ object AdManager {
     }
 
     fun loadUnityInterstitial(
-        placementId: String = activeUnityInterstitialPlacementId
+        placementId: String = activeUnityInterstitialPlacementId,
+        adMarkup: String? = null,
+        objectId: String? = null
     ) {
-        if (!isUnityAdsActive) return
-        val cleanPlacement = normalizeStandalonePlacement(placementId, AdFormat.INTERSTITIAL)
-        val now = System.currentTimeMillis()
-        if (isUnityInterstitialLoaded || isUnityInterstitialLoading) return
-        if (lastInterstitialFailedAtMs > 0L && now - lastInterstitialFailedAtMs < LOAD_FAILURE_BACKOFF_MS) return
+        if (!isUnityAdsActive || interstitialPlacementUnavailable) return
+        val effectivePlacement = resolveEffectivePlacement(AdFormat.INTERSTITIAL, placementId)
+        if (!canInvokeStandaloneLoad(effectivePlacement, adMarkup, objectId)) {
+            markPlacementUnavailable(
+                AdFormat.INTERSTITIAL,
+                "$effectivePlacement requires Header Bidding adMarkup/objectId or a Waterfall placement"
+            )
+            Log.i(TAG, "Skipping standalone UnityAds.load for Header Bidding placement $effectivePlacement (adMarkup/objectId not supplied)")
+            return
+        }
+        if (isInterstitialReady || isUnityInterstitialLoading) return
 
         try {
             if (!UnityAds.isInitialized) return
+            cancelInterstitialRetry()
             isUnityInterstitialLoading = true
+
+            val loadOptions = UnityAdsLoadOptions().apply {
+                if (!objectId.isNullOrBlank()) setObjectId(objectId)
+                if (!adMarkup.isNullOrBlank()) setAdMarkup(adMarkup)
+            }
+
             UnityAds.load(
-                cleanPlacement,
-                com.unity3d.ads.UnityAdsLoadOptions(),
+                effectivePlacement,
+                loadOptions,
                 object : IUnityAdsLoadListener {
-                    override fun onUnityAdsAdLoaded(placementId: String?) {
+                    override fun onUnityAdsAdLoaded(loadedPlacementId: String?) {
                         isUnityInterstitialLoading = false
-                        isUnityInterstitialLoaded = true
-                        lastInterstitialFailedAtMs = 0L
+                        isInterstitialReady = true
+                        interstitialPlacementUnavailable = false
+                        interstitialRetryAttempt = 0
                         reportNetworkSuccess(AdNetwork.UNITY_ADS, AdFormat.INTERSTITIAL)
-                        Log.d(TAG, "Unity Ads Interstitial loaded: $placementId")
+                        Log.d(TAG, "Unity Ads Interstitial loaded: $loadedPlacementId")
                     }
 
                     override fun onUnityAdsFailedToLoad(
-                        placementId: String?,
+                        failedPlacementId: String?,
                         error: UnityAds.UnityAdsLoadError?,
                         message: String?
                     ) {
                         isUnityInterstitialLoading = false
-                        isUnityInterstitialLoaded = false
-                        lastInterstitialFailedAtMs = System.currentTimeMillis()
+                        isInterstitialReady = false
                         reportNetworkFailure(AdNetwork.UNITY_ADS, AdFormat.INTERSTITIAL, "$error: $message")
-                        Log.w(TAG, "Unity Ads Interstitial failed to load [$placementId]: $error - $message")
+                        Log.w(TAG, "Unity Ads Interstitial failed to load [$failedPlacementId]: $error - $message")
+
+                        if (isNonRetryableLoadError(error, message)) {
+                            markPlacementUnavailable(
+                                AdFormat.INTERSTITIAL,
+                                "$effectivePlacement failed ($error: $message)"
+                            )
+                            Log.w(TAG, "Halting Unity Interstitial retries — configure a Waterfall Ad Unit in Unity Dashboard for $effectivePlacement")
+                            return
+                        }
+
+                        if (error == UnityAds.UnityAdsLoadError.NO_FILL || message?.contains("NO_FILL", ignoreCase = true) == true) {
+                            recordNoFillAndMaybeActivateSessionTestMode()
+                        }
+
+                        val delayMs = (BASE_RETRY_DELAY_MS shl interstitialRetryAttempt.coerceAtMost(3))
+                            .coerceAtMost(MAX_RETRY_DELAY_MS)
+                        interstitialRetryAttempt += 1
+                        val retryTask = Runnable {
+                            interstitialRetryRunnable = null
+                            loadUnityInterstitial(activeUnityInterstitialPlacementId)
+                        }
+                        interstitialRetryRunnable = retryTask
+                        mainHandler?.postDelayed(retryTask, delayMs)
                     }
                 }
             )
         } catch (e: Throwable) {
             isUnityInterstitialLoading = false
-            lastInterstitialFailedAtMs = System.currentTimeMillis()
+            isInterstitialReady = false
             Log.w(TAG, "Unity Ads interstitial load exception: ${e.message}")
         }
     }
@@ -621,12 +900,28 @@ object AdManager {
         placementId: String = activeUnityInterstitialPlacementId,
         onFinished: (shown: Boolean, errorMessage: String?) -> Unit
     ) {
-        if (!isUnityAdsActive || activity.isFinishing || activity.isDestroyed) {
-            onFinished(false, if (!isUnityAdsActive) "Unity Ads disabled" else "Activity unavailable")
+        appContextRef = activity.applicationContext
+        if (!isUnityAdsActive || interstitialPlacementUnavailable || activity.isFinishing || activity.isDestroyed) {
+            onFinished(
+                false,
+                when {
+                    !isUnityAdsActive -> "Unity Ads disabled"
+                    interstitialPlacementUnavailable -> "Unity Interstitial placement unavailable"
+                    else -> "Activity unavailable"
+                }
+            )
             return
         }
-        val cleanPlacement = normalizeStandalonePlacement(placementId, AdFormat.INTERSTITIAL)
-        selectNextMediatedAd(AdFormat.INTERSTITIAL, cleanPlacement)
+        val effectivePlacement = resolveEffectivePlacement(AdFormat.INTERSTITIAL, placementId)
+        if (!isInterstitialReady && !canInvokeStandaloneLoad(effectivePlacement)) {
+            markPlacementUnavailable(
+                AdFormat.INTERSTITIAL,
+                "$effectivePlacement requires Header Bidding adMarkup/objectId or a Waterfall placement"
+            )
+            onFinished(false, "Unity Interstitial placement requires Header Bidding markup or a Waterfall placement")
+            return
+        }
+        selectNextMediatedAd(AdFormat.INTERSTITIAL, effectivePlacement)
 
         activity.runOnUiThread {
             try {
@@ -635,60 +930,63 @@ object AdManager {
                     onFinished(false, "Unity Ads initializing")
                     return@runOnUiThread
                 }
-                if (!isUnityInterstitialLoaded) {
-                    loadUnityInterstitial(cleanPlacement)
+                if (!isInterstitialReady) {
+                    if (!interstitialPlacementUnavailable) {
+                        loadUnityInterstitial(effectivePlacement)
+                    }
                     onFinished(false, "Interstitial ad is loading")
                     return@runOnUiThread
                 }
                 UnityAds.show(
                     activity,
-                    cleanPlacement,
+                    effectivePlacement,
                     UnityAdsShowOptions(),
                     object : IUnityAdsShowListener {
-                        override fun onUnityAdsShowStart(placementId: String?) {
-                            isUnityInterstitialLoaded = false
+                        override fun onUnityAdsShowStart(shownPlacementId: String?) {
+                            isInterstitialReady = false
                             reportNetworkSuccess(AdNetwork.UNITY_ADS, AdFormat.INTERSTITIAL)
                         }
 
-                        override fun onUnityAdsShowClick(placementId: String?) {}
+                        override fun onUnityAdsShowClick(clickedPlacementId: String?) {}
 
                         override fun onUnityAdsShowComplete(
-                            placementId: String?,
+                            completedPlacementId: String?,
                             state: UnityAds.UnityAdsShowCompletionState?
                         ) {
-                            isUnityInterstitialLoaded = false
-                            loadUnityInterstitial(cleanPlacement)
+                            isInterstitialReady = false
+                            loadUnityInterstitial(activeUnityInterstitialPlacementId)
                             onFinished(true, null)
                         }
 
                         override fun onUnityAdsShowFailure(
-                            placementId: String?,
+                            failedPlacementId: String?,
                             error: UnityAds.UnityAdsShowError?,
                             message: String?
                         ) {
-                            isUnityInterstitialLoaded = false
+                            isInterstitialReady = false
                             reportNetworkFailure(AdNetwork.UNITY_ADS, AdFormat.INTERSTITIAL, "$error: $message")
-                            loadUnityInterstitial(cleanPlacement)
+                            loadUnityInterstitial(activeUnityInterstitialPlacementId)
                             onFinished(false, message ?: error?.name)
                         }
                     }
                 )
             } catch (e: Throwable) {
-                isUnityInterstitialLoaded = false
-                loadUnityInterstitial(cleanPlacement)
+                isInterstitialReady = false
+                loadUnityInterstitial(activeUnityInterstitialPlacementId)
                 onFinished(false, e.message)
             }
         }
     }
 
     // =========================================================================
-    // UNITY REWARDED (Rewarded_Android)
+    // UNITY REWARDED (BP_Rewarded_Android)
     // =========================================================================
 
     fun loadRewarded(
         context: Context,
         unityPlacementId: String = activeUnityRewardedPlacementId
     ) {
+        appContextRef = context.applicationContext ?: context
         if (!isUnityAdsActive) return
         if (!UnityAds.isInitialized) {
             initialize(context)
@@ -697,53 +995,127 @@ object AdManager {
     }
 
     fun loadUnityRewarded(
-        placementId: String = activeUnityRewardedPlacementId
+        placementId: String = activeUnityRewardedPlacementId,
+        adMarkup: String? = null,
+        objectId: String? = null
     ) {
-        if (!isUnityAdsActive) return
-        val cleanPlacement = normalizeStandalonePlacement(placementId, AdFormat.REWARDED)
-        val now = System.currentTimeMillis()
-        if (isUnityRewardedLoaded || isUnityRewardedLoading) return
-        if (lastRewardedFailedAtMs > 0L && now - lastRewardedFailedAtMs < LOAD_FAILURE_BACKOFF_MS) return
+        if (!isUnityAdsActive || rewardedPlacementUnavailable) return
+        val effectivePlacement = resolveEffectivePlacement(AdFormat.REWARDED, placementId)
+        if (!canInvokeStandaloneLoad(effectivePlacement, adMarkup, objectId)) {
+            markPlacementUnavailable(
+                AdFormat.REWARDED,
+                "$effectivePlacement requires Header Bidding adMarkup/objectId or a Waterfall placement"
+            )
+            _isRewardedAdLoading.value = false
+            _unityRewardedStatus.value = UnityRewardedAdStatus.FALLBACK_ACTIVE
+            val waitingCallback = pendingRewardedCallback
+            if (waitingCallback != null) {
+                clearPendingRewardedShow()
+                waitingCallback.invoke(
+                    false,
+                    false,
+                    "Unity Rewarded Ad Unit '$effectivePlacement' requires a standard Waterfall placement on Unity Dashboard"
+                )
+            }
+            Log.i(TAG, "Skipping standalone UnityAds.load for Header Bidding placement $effectivePlacement (adMarkup/objectId not supplied)")
+            return
+        }
+        if (isRewardedReady || isUnityRewardedLoading) return
 
         try {
             if (!UnityAds.isInitialized) return
+            cancelRewardedRetry()
             isUnityRewardedLoading = true
             _isRewardedAdLoading.value = true
+
+            val loadOptions = UnityAdsLoadOptions().apply {
+                if (!objectId.isNullOrBlank()) setObjectId(objectId)
+                if (!adMarkup.isNullOrBlank()) setAdMarkup(adMarkup)
+            }
+
             UnityAds.load(
-                cleanPlacement,
-                com.unity3d.ads.UnityAdsLoadOptions(),
+                effectivePlacement,
+                loadOptions,
                 object : IUnityAdsLoadListener {
-                    override fun onUnityAdsAdLoaded(placementId: String?) {
+                    override fun onUnityAdsAdLoaded(loadedPlacementId: String?) {
                         isUnityRewardedLoading = false
                         _isRewardedAdLoading.value = false
-                        isUnityRewardedLoaded = true
-                        lastRewardedFailedAtMs = 0L
+                        isRewardedReady = true
+                        rewardedPlacementUnavailable = false
+                        rewardedRetryAttempt = 0
                         _unityRewardedStatus.value = UnityRewardedAdStatus.READY
                         reportNetworkSuccess(AdNetwork.UNITY_ADS, AdFormat.REWARDED)
-                        Log.d(TAG, "Unity Ads Rewarded loaded: $placementId")
+                        Log.d(TAG, "Unity Ads Rewarded loaded: $loadedPlacementId")
+
+                        // Auto-show if user tapped Watch Rewarded Ad while preload was in flight
+                        val waitingActivity = pendingRewardedActivityRef?.get()
+                        val waitingCallback = pendingRewardedCallback
+                        val waitingPlacement = pendingRewardedPlacement
+                        if (waitingActivity != null && waitingCallback != null && !waitingActivity.isFinishing && !waitingActivity.isDestroyed) {
+                            clearPendingRewardedShow()
+                            showUnityPrimaryRewarded(waitingActivity, waitingPlacement, waitingCallback)
+                        }
                     }
 
                     override fun onUnityAdsFailedToLoad(
-                        placementId: String?,
+                        failedPlacementId: String?,
                         error: UnityAds.UnityAdsLoadError?,
                         message: String?
                     ) {
                         isUnityRewardedLoading = false
                         _isRewardedAdLoading.value = false
-                        isUnityRewardedLoaded = false
-                        lastRewardedFailedAtMs = System.currentTimeMillis()
+                        isRewardedReady = false
                         _unityRewardedStatus.value = UnityRewardedAdStatus.FALLBACK_ACTIVE
                         reportNetworkFailure(AdNetwork.UNITY_ADS, AdFormat.REWARDED, "$error: $message")
-                        Log.w(TAG, "Unity Ads Rewarded failed to load [$placementId]: $error - $message")
+                        Log.w(TAG, "Unity Ads Rewarded failed to load [$failedPlacementId]: $error - $message")
+
+                        if (isNonRetryableLoadError(error, message)) {
+                            markPlacementUnavailable(
+                                AdFormat.REWARDED,
+                                "$effectivePlacement failed ($error: $message)"
+                            )
+                            val waitingCallback = pendingRewardedCallback
+                            if (waitingCallback != null) {
+                                clearPendingRewardedShow()
+                                waitingCallback.invoke(
+                                    false,
+                                    false,
+                                    "Unity Rewarded Ad Unit '$effectivePlacement' requires a standard Waterfall placement on Unity Dashboard"
+                                )
+                            }
+                            Log.w(TAG, "Halting Unity Rewarded retries — configure a Waterfall Ad Unit in Unity Dashboard for $effectivePlacement")
+                            return
+                        }
+
+                        if (error == UnityAds.UnityAdsLoadError.NO_FILL || message?.contains("NO_FILL", ignoreCase = true) == true) {
+                            recordNoFillAndMaybeActivateSessionTestMode()
+                        }
+
+                        val delayMs = (BASE_RETRY_DELAY_MS shl rewardedRetryAttempt.coerceAtMost(3))
+                            .coerceAtMost(MAX_RETRY_DELAY_MS)
+                        rewardedRetryAttempt += 1
+                        val retryTask = Runnable {
+                            rewardedRetryRunnable = null
+                            loadUnityRewarded(activeUnityRewardedPlacementId)
+                        }
+                        rewardedRetryRunnable = retryTask
+                        mainHandler?.postDelayed(retryTask, delayMs)
                     }
                 }
             )
         } catch (e: Throwable) {
             isUnityRewardedLoading = false
             _isRewardedAdLoading.value = false
-            lastRewardedFailedAtMs = System.currentTimeMillis()
+            isRewardedReady = false
             Log.w(TAG, "Unity Ads rewarded load exception: ${e.message}")
         }
+    }
+
+    private fun clearPendingRewardedShow() {
+        pendingRewardedTimeoutRunnable?.let { mainHandler?.removeCallbacks(it) }
+        pendingRewardedTimeoutRunnable = null
+        pendingRewardedActivityRef = null
+        pendingRewardedCallback = null
     }
 
     fun showRewardedAd(
@@ -790,8 +1162,8 @@ object AdManager {
     }
 
     /**
-     * Real Unity Ads Rewarded (`Rewarded_Android`, Game ID `800427608`, testMode = false):
-     * Grants reward strictly when UnityAdsShowCompletionState.COMPLETED fires.
+     * Real Unity Ads Rewarded (`BP_Rewarded_Android`, Game ID `800427608`):
+     * Never blocks behind `isVip`. Grants reward strictly when UnityAdsShowCompletionState.COMPLETED fires.
      * Automatically preloads the next rewarded ad after every completion or failure.
      */
     fun showUnityPrimaryRewarded(
@@ -799,44 +1171,88 @@ object AdManager {
         placementId: String = activeUnityRewardedPlacementId,
         onResult: (completed: Boolean, skipped: Boolean, errorMessage: String?) -> Unit
     ) {
-        if (!isUnityAdsActive || activity.isFinishing || activity.isDestroyed) {
-            onResult(false, false, if (!isUnityAdsActive) "Unity Ads disabled" else "Activity unavailable")
+        appContextRef = activity.applicationContext
+        if (!isUnityAdsActive || rewardedPlacementUnavailable || activity.isFinishing || activity.isDestroyed) {
+            onResult(
+                false,
+                false,
+                when {
+                    !isUnityAdsActive -> "Unity Ads disabled"
+                    rewardedPlacementUnavailable -> "Unity Rewarded placement requires a standard Waterfall Ad Unit in Unity Dashboard"
+                    else -> "Activity unavailable"
+                }
+            )
             return
         }
-        val cleanPlacement = normalizeStandalonePlacement(placementId, AdFormat.REWARDED)
-        selectNextMediatedAd(AdFormat.REWARDED, cleanPlacement)
+        val effectivePlacement = resolveEffectivePlacement(AdFormat.REWARDED, placementId)
+        if (!isRewardedReady && !canInvokeStandaloneLoad(effectivePlacement)) {
+            markPlacementUnavailable(
+                AdFormat.REWARDED,
+                "$effectivePlacement requires Header Bidding adMarkup/objectId or a Waterfall placement"
+            )
+            onResult(
+                false,
+                false,
+                "Unity Rewarded Ad Unit '$effectivePlacement' requires a standard Waterfall placement on Unity Dashboard"
+            )
+            return
+        }
+        selectNextMediatedAd(AdFormat.REWARDED, effectivePlacement)
 
         activity.runOnUiThread {
             try {
                 if (!UnityAds.isInitialized) {
+                    clearPendingRewardedShow()
+                    pendingRewardedActivityRef = WeakReference(activity)
+                    pendingRewardedPlacement = effectivePlacement
+                    pendingRewardedCallback = onResult
+                    val timeoutTask = Runnable {
+                        val cb = pendingRewardedCallback
+                        clearPendingRewardedShow()
+                        cb?.invoke(false, false, "Unity Ads initializing, please retry in a moment")
+                    }
+                    pendingRewardedTimeoutRunnable = timeoutTask
+                    mainHandler?.postDelayed(timeoutTask, PENDING_REWARDED_SHOW_WINDOW_MS)
                     initialize(activity.applicationContext, activeUnityGameId, activeUnityTestMode)
-                    onResult(false, false, "Unity Ads initializing, please retry in a moment")
                     return@runOnUiThread
                 }
-                if (!isUnityRewardedLoaded) {
-                    loadUnityRewarded(cleanPlacement)
-                    onResult(false, false, "Rewarded ad is loading, please tap again in a few seconds")
+
+                if (!isRewardedReady) {
+                    clearPendingRewardedShow()
+                    pendingRewardedActivityRef = WeakReference(activity)
+                    pendingRewardedPlacement = effectivePlacement
+                    pendingRewardedCallback = onResult
+                    val timeoutTask = Runnable {
+                        val cb = pendingRewardedCallback
+                        clearPendingRewardedShow()
+                        cb?.invoke(false, false, "Rewarded ad is loading, please tap again in a few seconds")
+                    }
+                    pendingRewardedTimeoutRunnable = timeoutTask
+                    mainHandler?.postDelayed(timeoutTask, PENDING_REWARDED_SHOW_WINDOW_MS)
+                    loadUnityRewarded(effectivePlacement)
                     return@runOnUiThread
                 }
+
+                clearPendingRewardedShow()
                 UnityAds.show(
                     activity,
-                    cleanPlacement,
+                    effectivePlacement,
                     UnityAdsShowOptions(),
                     object : IUnityAdsShowListener {
-                        override fun onUnityAdsShowStart(placementId: String?) {
-                            isUnityRewardedLoaded = false
+                        override fun onUnityAdsShowStart(shownPlacementId: String?) {
+                            isRewardedReady = false
                             _unityRewardedStatus.value = UnityRewardedAdStatus.PLAYING
                             reportNetworkSuccess(AdNetwork.UNITY_ADS, AdFormat.REWARDED)
                         }
 
-                        override fun onUnityAdsShowClick(placementId: String?) {}
+                        override fun onUnityAdsShowClick(clickedPlacementId: String?) {}
 
                         override fun onUnityAdsShowComplete(
-                            placementId: String?,
+                            completedPlacementId: String?,
                             state: UnityAds.UnityAdsShowCompletionState?
                         ) {
-                            isUnityRewardedLoaded = false
-                            loadUnityRewarded(cleanPlacement)
+                            isRewardedReady = false
+                            loadUnityRewarded(activeUnityRewardedPlacementId)
                             if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
                                 _unityRewardedStatus.value = UnityRewardedAdStatus.REWARD_GRANTED
                                 recordUnityRewardedDiamondGrant(MonetizationConstants.REWARDED_AD_DIAMOND_REWARD)
@@ -848,21 +1264,21 @@ object AdManager {
                         }
 
                         override fun onUnityAdsShowFailure(
-                            placementId: String?,
+                            failedPlacementId: String?,
                             error: UnityAds.UnityAdsShowError?,
                             message: String?
                         ) {
-                            isUnityRewardedLoaded = false
+                            isRewardedReady = false
                             _unityRewardedStatus.value = UnityRewardedAdStatus.FALLBACK_ACTIVE
                             reportNetworkFailure(AdNetwork.UNITY_ADS, AdFormat.REWARDED, "$error: $message")
-                            loadUnityRewarded(cleanPlacement)
+                            loadUnityRewarded(activeUnityRewardedPlacementId)
                             onResult(false, false, message ?: error?.name ?: "Unity rewarded ad unavailable")
                         }
                     }
                 )
             } catch (e: Throwable) {
-                isUnityRewardedLoaded = false
-                loadUnityRewarded(cleanPlacement)
+                isRewardedReady = false
+                loadUnityRewarded(activeUnityRewardedPlacementId)
                 onResult(false, false, e.message ?: "Unity rewarded ad unavailable")
             }
         }

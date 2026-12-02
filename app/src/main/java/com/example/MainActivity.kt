@@ -10,8 +10,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -24,6 +27,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -34,7 +38,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,6 +62,7 @@ import com.example.monetization.AdFormat
 import com.example.monetization.AdManager
 import com.example.monetization.AdNetwork
 import com.example.monetization.MonetizationConstants
+import com.unity3d.services.banners.BannerErrorCode
 import com.unity3d.services.banners.BannerErrorInfo
 import com.unity3d.services.banners.BannerView
 import com.unity3d.services.banners.UnityBannerSize
@@ -94,12 +98,16 @@ class MainActivity : ComponentActivity() {
 
     private var webViewRef: WebView? = null
     private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
+    private var unityBannerContainerRef: FrameLayout? = null
     private var unityBannerViewRef: BannerView? = null
+    private var unityBannerEffectivePlacement: String = ""
     private var hasShownAppEntryInterstitial = false
     private var isUnityBannerLoading = false
-    private var lastBannerLoadFailedAtMs = 0L
+    private var bannerRetryAttempt = 0
+    private val bannerRetryHandler = Handler(Looper.getMainLooper())
+    private var bannerRetryRunnable: Runnable? = null
 
-    private var shouldShowUnityBanner by mutableStateOf(false)
+    private var shouldShowUnityBanner by mutableStateOf(true)
     private var isUnityBannerLoaded by mutableStateOf(false)
     private var activeUnityBannerPlacement by mutableStateOf(MonetizationConstants.UNITY_BANNER_PLACEMENT_ID)
 
@@ -131,7 +139,6 @@ class MainActivity : ComponentActivity() {
                     "}"
             )
         } else {
-            // Cancelled without picking: reset button silently without any error message
             dispatchJs(
                 "if (typeof window.onGoogleAccountSelected === 'function') { " +
                     "window.onGoogleAccountSelected('', ''); " +
@@ -154,9 +161,17 @@ class MainActivity : ComponentActivity() {
         ensureWebViewCacheDirs()
         com.example.util.DailyStreakReminderScheduler.ensureDefaultReminderScheduled(applicationContext)
 
-        // Load persisted Unity Ads config (defaults: Game ID 800427608, testMode = false, BP_* placements)
+        // Load persisted Unity Ads config (Game ID: 800427608, testMode = false, BP_* placements)
         AdManager.loadSavedConfig(applicationContext)
         activeUnityBannerPlacement = AdManager.activeUnityBannerPlacementId
+        AdManager.setOnUnityInitializedListener {
+            runOnUiThread {
+                if (shouldShowUnityBanner && AdManager.isUnityAdsActive) {
+                    ensureAndLoadUnityBanner(activeUnityBannerPlacement)
+                }
+            }
+        }
+        AdManager.applyUnityPrivacyMetadata(applicationContext)
         AdManager.initialize(
             context = applicationContext,
             unityGameId = AdManager.activeUnityGameId,
@@ -171,11 +186,11 @@ class MainActivity : ComponentActivity() {
                 onBackPressed = { handleWebBackNavigation() },
                 onSdkReadyForBanner = {
                     if (shouldShowUnityBanner && !isUnityBannerLoaded) {
-                        triggerUnityBannerFromJs(activeUnityBannerPlacement)
+                        ensureAndLoadUnityBanner(activeUnityBannerPlacement)
                     }
                 },
                 createWebView = { createConfiguredWebView() },
-                createUnityBannerView = { placement -> createNativeUnityBannerView(placement) }
+                createUnityBannerContainer = { ensureUnityBannerContainer() }
             )
         }
     }
@@ -245,8 +260,10 @@ class MainActivity : ComponentActivity() {
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
-            addJavascriptInterface(AndroidUnityAdsBridge(), "AndroidUnityAds")
-            addJavascriptInterface(AndroidAdsBridge(), "AndroidAds")
+            val unifiedAdsBridge = UnifiedUnityAdsBridge()
+            addJavascriptInterface(unifiedAdsBridge, "AndroidAds")
+            addJavascriptInterface(unifiedAdsBridge, "UnityBridge")
+            addJavascriptInterface(unifiedAdsBridge, "AndroidUnityAds")
             addJavascriptInterface(AndroidGoogleAuthBridge(), "AndroidGoogleAuth")
             addJavascriptInterface(AndroidMediaBridge(), "AndroidMediaBridge")
 
@@ -370,12 +387,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun maybeTriggerAppEntryInterstitial(view: WebView?) {
-        if (hasShownAppEntryInterstitial || view == null || !AdManager.isUnityAdsActive) return
-        if (!AdManager.isUnityInterstitialReady()) return
+        if (view == null) return
         view.evaluateJavascript(
             "(function(){ try { var raw = localStorage.getItem('viralboost_web_state_v2'); if (!raw) return 'guest'; var parsed = JSON.parse(raw); var p = parsed && parsed.profile ? parsed.profile : {}; if (!p.isLoggedIn || !p.hasAgreedToTerms) return 'onboarding'; return p.isVip ? 'vip' : 'free'; } catch(e) { return 'free'; } })()"
         ) { stateRaw ->
             val userState = stateRaw?.trim('"').orEmpty()
+            if (userState == "vip") {
+                shouldShowUnityBanner = false
+                unityBannerContainerRef?.visibility = View.GONE
+            } else {
+                shouldShowUnityBanner = AdManager.isUnityAdsActive
+            }
             if (userState == "free" && !hasShownAppEntryInterstitial && AdManager.isUnityAdsActive && AdManager.isUnityInterstitialReady()) {
                 hasShownAppEntryInterstitial = true
                 AdManager.showUnityPrimaryInterstitial(
@@ -386,73 +408,159 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun createNativeUnityBannerView(placementId: String): BannerView {
-        val cleanPlacement = AdManager.normalizeStandalonePlacement(placementId, AdFormat.BANNER)
-        unityBannerViewRef?.let { existing ->
-            if (existing.placementId == cleanPlacement) {
-                return existing
-            }
-            try {
-                existing.destroy()
-            } catch (_: Throwable) {}
-            unityBannerViewRef = null
-            isUnityBannerLoading = false
-        }
-        val banner = BannerView(
-            this,
-            cleanPlacement,
-            UnityBannerSize(320, 50)
-        ).apply {
-            visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+    private fun ensureUnityBannerContainer(): FrameLayout {
+        unityBannerContainerRef?.let { return it }
+        val container = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            listener = object : BannerView.IListener {
-                override fun onBannerLoaded(bannerAdView: BannerView?) {
-                    isUnityBannerLoading = false
-                    isUnityBannerLoaded = true
-                    lastBannerLoadFailedAtMs = 0L
-                    bannerAdView?.visibility = if (shouldShowUnityBanner && AdManager.isUnityAdsActive) View.VISIBLE else View.GONE
-                    AdManager.reportNetworkSuccess(AdNetwork.UNITY_ADS, AdFormat.BANNER)
-                }
+            visibility = View.GONE
+        }
+        unityBannerContainerRef = container
+        if (AdManager.isUnityAdsActive && com.unity3d.ads.UnityAds.isInitialized) {
+            ensureAndLoadUnityBanner(activeUnityBannerPlacement)
+        }
+        return container
+    }
 
-                override fun onBannerShown(bannerAdView: BannerView?) {
-                    AdManager.reportNetworkSuccess(AdNetwork.UNITY_ADS, AdFormat.BANNER)
-                }
-
-                override fun onBannerClick(bannerAdView: BannerView?) {}
-
-                override fun onBannerFailedToLoad(
-                    bannerAdView: BannerView?,
-                    errorInfo: BannerErrorInfo?
-                ) {
-                    isUnityBannerLoading = false
-                    isUnityBannerLoaded = false
-                    lastBannerLoadFailedAtMs = System.currentTimeMillis()
-                    bannerAdView?.visibility = View.GONE
-                    AdManager.reportNetworkFailure(
-                        AdNetwork.UNITY_ADS,
-                        AdFormat.BANNER,
-                        errorInfo?.errorMessage ?: "Unity banner failed"
-                    )
-                }
-
-                override fun onBannerLeftApplication(bannerAdView: BannerView?) {}
+    private fun ensureAndLoadUnityBanner(placementId: String) {
+        runOnUiThread {
+            if (!AdManager.isUnityAdsActive || AdManager.isPlacementUnavailable(AdFormat.BANNER) || isFinishing || isDestroyed) {
+                isUnityBannerLoaded = false
+                unityBannerContainerRef?.visibility = View.GONE
+                return@runOnUiThread
             }
-            if (AdManager.isUnityAdsActive && com.unity3d.ads.UnityAds.isInitialized) {
+            val effectivePlacement = AdManager.resolveEffectivePlacement(AdFormat.BANNER, placementId)
+            if (!AdManager.canInvokeStandaloneLoad(effectivePlacement)) {
+                AdManager.markPlacementUnavailable(
+                    AdFormat.BANNER,
+                    "$effectivePlacement requires Header Bidding adMarkup/objectId or a Waterfall placement"
+                )
+                isUnityBannerLoaded = false
+                isUnityBannerLoading = false
+                unityBannerViewRef?.visibility = View.GONE
+                unityBannerContainerRef?.visibility = View.GONE
+                return@runOnUiThread
+            }
+            val container = unityBannerContainerRef ?: ensureUnityBannerContainer()
+            val existing = unityBannerViewRef
+            if (existing != null && unityBannerEffectivePlacement == effectivePlacement) {
+                if (!isUnityBannerLoaded && !isUnityBannerLoading && com.unity3d.ads.UnityAds.isInitialized) {
+                    try {
+                        isUnityBannerLoading = true
+                        existing.load()
+                    } catch (_: Throwable) {
+                        isUnityBannerLoading = false
+                    }
+                }
+                return@runOnUiThread
+            }
+
+            if (existing != null) {
+                try {
+                    container.removeView(existing)
+                    existing.destroy()
+                } catch (_: Throwable) {}
+                unityBannerViewRef = null
+                isUnityBannerLoaded = false
+                isUnityBannerLoading = false
+            }
+
+            unityBannerEffectivePlacement = effectivePlacement
+            val banner = BannerView(
+                this@MainActivity,
+                effectivePlacement,
+                UnityBannerSize(320, 50)
+            ).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+                visibility = View.GONE
+                listener = object : BannerView.IListener {
+                    override fun onBannerLoaded(bannerAdView: BannerView?) {
+                        isUnityBannerLoading = false
+                        isUnityBannerLoaded = true
+                        bannerRetryAttempt = 0
+                        bannerRetryRunnable?.let { bannerRetryHandler.removeCallbacks(it) }
+                        bannerRetryRunnable = null
+                        val showNow = shouldShowUnityBanner && AdManager.isUnityAdsActive
+                        bannerAdView?.visibility = if (showNow) View.VISIBLE else View.GONE
+                        container.visibility = if (showNow) View.VISIBLE else View.GONE
+                        AdManager.reportNetworkSuccess(AdNetwork.UNITY_ADS, AdFormat.BANNER)
+                    }
+
+                    override fun onBannerShown(bannerAdView: BannerView?) {
+                        AdManager.reportNetworkSuccess(AdNetwork.UNITY_ADS, AdFormat.BANNER)
+                    }
+
+                    override fun onBannerClick(bannerAdView: BannerView?) {}
+
+                    override fun onBannerFailedToLoad(
+                        bannerAdView: BannerView?,
+                        errorInfo: BannerErrorInfo?
+                    ) {
+                        isUnityBannerLoading = false
+                        isUnityBannerLoaded = false
+                        bannerAdView?.visibility = View.GONE
+                        container.visibility = View.GONE
+                        val errMsg = errorInfo?.errorMessage.orEmpty()
+                        AdManager.reportNetworkFailure(
+                            AdNetwork.UNITY_ADS,
+                            AdFormat.BANNER,
+                            errMsg.ifBlank { "Unity banner failed" }
+                        )
+
+                        if (AdManager.isNonRetryablePlacementMessage(errMsg)) {
+                            AdManager.markPlacementUnavailable(
+                                AdFormat.BANNER,
+                                "$effectivePlacement failed ($errMsg)"
+                            )
+                            bannerRetryRunnable?.let { bannerRetryHandler.removeCallbacks(it) }
+                            bannerRetryRunnable = null
+                            bannerRetryAttempt = 0
+                            return
+                        }
+
+                        if (errorInfo?.errorCode == BannerErrorCode.NO_FILL || errMsg.contains("NO_FILL", ignoreCase = true)) {
+                            AdManager.recordNoFillAndMaybeActivateSessionTestMode(applicationContext)
+                        }
+
+                        val delayMs = (3_000L shl bannerRetryAttempt.coerceAtMost(3)).coerceAtMost(24_000L)
+                        bannerRetryAttempt += 1
+                        bannerRetryRunnable?.let { bannerRetryHandler.removeCallbacks(it) }
+                        val retryTask = Runnable {
+                            bannerRetryRunnable = null
+                            if (shouldShowUnityBanner &&
+                                AdManager.isUnityAdsActive &&
+                                !AdManager.isPlacementUnavailable(AdFormat.BANNER) &&
+                                com.unity3d.ads.UnityAds.isInitialized
+                            ) {
+                                ensureAndLoadUnityBanner(activeUnityBannerPlacement)
+                            }
+                        }
+                        bannerRetryRunnable = retryTask
+                        bannerRetryHandler.postDelayed(retryTask, delayMs)
+                    }
+
+                    override fun onBannerLeftApplication(bannerAdView: BannerView?) {}
+                }
+            }
+            unityBannerViewRef = banner
+            container.removeAllViews()
+            container.addView(banner)
+            if (com.unity3d.ads.UnityAds.isInitialized) {
                 try {
                     isUnityBannerLoading = true
-                    load()
+                    banner.load()
                 } catch (_: Throwable) {
                     isUnityBannerLoading = false
-                    visibility = View.GONE
                     isUnityBannerLoaded = false
                 }
             }
         }
-        unityBannerViewRef = banner
-        return banner
     }
 
     override fun onResume() {
@@ -466,8 +574,14 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        unityBannerViewRef?.destroy()
+        bannerRetryRunnable?.let { bannerRetryHandler.removeCallbacks(it) }
+        bannerRetryRunnable = null
+        AdManager.setOnUnityInitializedListener(null)
+        try {
+            unityBannerViewRef?.destroy()
+        } catch (_: Throwable) {}
         unityBannerViewRef = null
+        unityBannerContainerRef = null
         webViewRef?.destroy()
         webViewRef = null
         super.onDestroy()
@@ -496,13 +610,20 @@ class MainActivity : ComponentActivity() {
             if (!enabled) {
                 shouldShowUnityBanner = false
                 unityBannerViewRef?.visibility = View.GONE
+                unityBannerContainerRef?.visibility = View.GONE
             } else if (updatedBanner != previousBanner) {
                 try {
+                    unityBannerContainerRef?.removeAllViews()
                     unityBannerViewRef?.destroy()
                 } catch (_: Throwable) {}
                 unityBannerViewRef = null
+                unityBannerEffectivePlacement = ""
                 isUnityBannerLoaded = false
+                isUnityBannerLoading = false
                 activeUnityBannerPlacement = updatedBanner
+                if (shouldShowUnityBanner && com.unity3d.ads.UnityAds.isInitialized) {
+                    ensureAndLoadUnityBanner(updatedBanner)
+                }
             }
         }
     }
@@ -516,32 +637,15 @@ class MainActivity : ComponentActivity() {
             if (!AdManager.isUnityAdsActive) {
                 shouldShowUnityBanner = false
                 unityBannerViewRef?.visibility = View.GONE
+                unityBannerContainerRef?.visibility = View.GONE
                 return@runOnUiThread
-            }
-            if (activeUnityBannerPlacement != cleanPlacement) {
-                try {
-                    unityBannerViewRef?.destroy()
-                } catch (_: Throwable) {}
-                unityBannerViewRef = null
-                isUnityBannerLoaded = false
-                isUnityBannerLoading = false
-                lastBannerLoadFailedAtMs = 0L
             }
             activeUnityBannerPlacement = cleanPlacement
             shouldShowUnityBanner = true
-            val existing = unityBannerViewRef
-            if (existing != null) {
-                existing.visibility = if (isUnityBannerLoaded) View.VISIBLE else View.GONE
-                val now = System.currentTimeMillis()
-                val cooledDown = lastBannerLoadFailedAtMs == 0L || (now - lastBannerLoadFailedAtMs >= 10_000L)
-                if (!isUnityBannerLoaded && !isUnityBannerLoading && cooledDown && com.unity3d.ads.UnityAds.isInitialized) {
-                    try {
-                        isUnityBannerLoading = true
-                        existing.load()
-                    } catch (_: Throwable) {
-                        isUnityBannerLoading = false
-                    }
-                }
+            ensureAndLoadUnityBanner(cleanPlacement)
+            if (isUnityBannerLoaded) {
+                unityBannerViewRef?.visibility = View.VISIBLE
+                unityBannerContainerRef?.visibility = View.VISIBLE
             }
         }
     }
@@ -562,7 +666,6 @@ class MainActivity : ComponentActivity() {
                         "}"
                 )
             } else {
-                // Silently finish navigation/action while background UnityAds.load() runs without debug error toasts
                 dispatchJs(
                     "if (typeof window.onUnityAdClosed === 'function') { " +
                         "window.onUnityAdClosed(); " +
@@ -586,9 +689,13 @@ class MainActivity : ComponentActivity() {
             when {
                 completed -> {
                     dispatchJs(
-                        "if (typeof window.onUnityAdsShowComplete === 'function') { " +
-                            "window.onUnityAdsShowComplete(${JSONObject.quote(cleanPlacement)}, 'COMPLETED'); " +
-                            "}"
+                        "(function(){ " +
+                            "if (typeof window.onUnityRewardCompleted === 'function') { " +
+                                "window.onUnityRewardCompleted(${JSONObject.quote(cleanPlacement)}); " +
+                            "} else if (typeof window.onUnityAdsShowComplete === 'function') { " +
+                                "window.onUnityAdsShowComplete(${JSONObject.quote(cleanPlacement)}, 'COMPLETED'); " +
+                            "} " +
+                        "})()"
                     )
                 }
                 skipped -> {
@@ -610,7 +717,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    inner class AndroidAdsBridge {
+    /**
+     * Unified @JavascriptInterface exposed to WebView as `AndroidAds`, `UnityBridge`,
+     * and `AndroidUnityAds`, routing every UnityAds call safely on the UI thread.
+     */
+    inner class UnifiedUnityAdsBridge {
         @JavascriptInterface
         fun updateConfig(
             gameId: String?,
@@ -624,11 +735,30 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun initialize() {
+            runOnUiThread {
+                AdManager.applyUnityPrivacyMetadata(applicationContext)
+                AdManager.initialize(applicationContext, AdManager.activeUnityGameId, AdManager.activeUnityTestMode)
+            }
+        }
+
+        @JavascriptInterface
         fun initialize(gameId: String?, testMode: Boolean) {
             val cleanGameId = gameId?.trim().orEmpty().ifBlank { AdManager.activeUnityGameId }
             runOnUiThread {
+                AdManager.applyUnityPrivacyMetadata(applicationContext)
                 AdManager.initialize(applicationContext, cleanGameId, testMode)
             }
+        }
+
+        @JavascriptInterface
+        fun showBanner() {
+            triggerUnityBannerFromJs(AdManager.activeUnityBannerPlacementId)
+        }
+
+        @JavascriptInterface
+        fun showBanner(placementId: String?) {
+            triggerUnityBannerFromJs(placementId)
         }
 
         @JavascriptInterface
@@ -641,7 +771,18 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 shouldShowUnityBanner = false
                 unityBannerViewRef?.visibility = View.GONE
+                unityBannerContainerRef?.visibility = View.GONE
             }
+        }
+
+        @JavascriptInterface
+        fun showInterstitial() {
+            triggerUnityInterstitialFromJs(AdManager.activeUnityInterstitialPlacementId)
+        }
+
+        @JavascriptInterface
+        fun showInterstitial(placementId: String?) {
+            triggerUnityInterstitialFromJs(placementId)
         }
 
         @JavascriptInterface
@@ -650,9 +791,40 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun showRewardedAd() {
+            triggerUnityRewardedFromJs(AdManager.activeUnityRewardedPlacementId)
+        }
+
+        @JavascriptInterface
+        fun showRewardedAd(placementId: String?) {
+            triggerUnityRewardedFromJs(placementId)
+        }
+
+        @JavascriptInterface
+        fun showRewardedAd(placementId: String?, gameId: String?) {
+            triggerUnityRewardedFromJs(placementId)
+        }
+
+        @JavascriptInterface
+        fun showRewarded() {
+            triggerUnityRewardedFromJs(AdManager.activeUnityRewardedPlacementId)
+        }
+
+        @JavascriptInterface
+        fun showRewarded(placementId: String?) {
+            triggerUnityRewardedFromJs(placementId)
+        }
+
+        @JavascriptInterface
         fun showRewarded(placementId: String?, gameId: String?) {
             triggerUnityRewardedFromJs(placementId)
         }
+
+        @JavascriptInterface
+        fun isRewardedReady(): Boolean = AdManager.isUnityRewardedReady()
+
+        @JavascriptInterface
+        fun isInterstitialReady(): Boolean = AdManager.isUnityInterstitialReady()
 
         @JavascriptInterface
         fun getGameId(): String = AdManager.activeUnityGameId
@@ -671,51 +843,6 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun isEnabled(): Boolean = AdManager.isUnityAdsActive
-    }
-
-    inner class AndroidUnityAdsBridge {
-        @JavascriptInterface
-        fun updateConfig(
-            gameId: String?,
-            bannerId: String?,
-            interstitialId: String?,
-            rewardedId: String?,
-            testMode: Boolean,
-            enabled: Boolean
-        ) {
-            syncUnityConfigFromJs(gameId, bannerId, interstitialId, rewardedId, testMode, enabled)
-        }
-
-        @JavascriptInterface
-        fun initialize(gameId: String?, testMode: Boolean) {
-            val cleanGameId = gameId?.trim().orEmpty().ifBlank { AdManager.activeUnityGameId }
-            runOnUiThread {
-                AdManager.initialize(applicationContext, cleanGameId, testMode)
-            }
-        }
-
-        @JavascriptInterface
-        fun showBanner(placementId: String?, gameId: String?) {
-            triggerUnityBannerFromJs(placementId)
-        }
-
-        @JavascriptInterface
-        fun hideBanner() {
-            runOnUiThread {
-                shouldShowUnityBanner = false
-                unityBannerViewRef?.visibility = View.GONE
-            }
-        }
-
-        @JavascriptInterface
-        fun showInterstitial(placementId: String?, gameId: String?) {
-            triggerUnityInterstitialFromJs(placementId)
-        }
-
-        @JavascriptInterface
-        fun showRewarded(placementId: String?, gameId: String?) {
-            triggerUnityRewardedFromJs(placementId)
-        }
     }
 
     inner class AndroidGoogleAuthBridge {
@@ -838,6 +965,77 @@ class MainActivity : ComponentActivity() {
                 shareText(title, caption)
             }
         }
+
+        @JavascriptInterface
+        fun shareVideoToWhatsApp(
+            dataUrl: String?,
+            fileName: String?,
+            mimeType: String?,
+            title: String?,
+            caption: String?
+        ) {
+            val raw = dataUrl?.trim().orEmpty()
+            val safeName = fileName?.replace(Regex("[^a-zA-Z0-9._-]"), "_")?.ifBlank { "viralboost-reel.mp4" } ?: "viralboost-reel.mp4"
+            val safeMime = mimeType?.ifBlank { "video/mp4" } ?: "video/mp4"
+            val safeCaption = caption.orEmpty()
+            val safeTitle = title?.ifBlank { "ViralBoost AI Video" } ?: "ViralBoost AI Video"
+
+            var contentUri: Uri? = null
+            if (raw.isNotBlank()) {
+                try {
+                    val base64Body = raw.substringAfter("base64,", raw)
+                    val bytes = Base64.decode(base64Body, Base64.DEFAULT)
+                    if (bytes.isNotEmpty()) {
+                        val shareDir = File(cacheDir, "shared_videos").apply { if (!exists()) mkdirs() }
+                        val outFile = File(shareDir, safeName)
+                        FileOutputStream(outFile).use { out ->
+                            out.write(bytes)
+                            out.flush()
+                        }
+                        contentUri = FileProvider.getUriForFile(
+                            this@MainActivity,
+                            "${packageName}.fileprovider",
+                            outFile
+                        )
+                    }
+                } catch (_: Throwable) {
+                    contentUri = null
+                }
+            }
+
+            runOnUiThread {
+                fun buildIntent(targetPkg: String?): Intent {
+                    return Intent(Intent.ACTION_SEND).apply {
+                        if (contentUri != null) {
+                            type = safeMime
+                            putExtra(Intent.EXTRA_STREAM, contentUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } else {
+                            type = "text/plain"
+                        }
+                        putExtra(Intent.EXTRA_SUBJECT, safeTitle)
+                        putExtra(Intent.EXTRA_TEXT, safeCaption)
+                        if (!targetPkg.isNullOrBlank()) {
+                            setPackage(targetPkg)
+                        }
+                    }
+                }
+
+                try {
+                    startActivity(buildIntent("com.whatsapp"))
+                } catch (_: Throwable) {
+                    try {
+                        startActivity(buildIntent("com.whatsapp.w4b"))
+                    } catch (_: Throwable) {
+                        try {
+                            startActivity(Intent.createChooser(buildIntent(null), "Share Video via WhatsApp"))
+                        } catch (_: Throwable) {
+                            shareText(safeTitle, safeCaption)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -849,12 +1047,12 @@ private fun ViralBoostWebShell(
     onBackPressed: () -> Unit,
     onSdkReadyForBanner: () -> Unit,
     createWebView: () -> WebView,
-    createUnityBannerView: (String) -> BannerView
+    createUnityBannerContainer: () -> FrameLayout
 ) {
     val mediationState by AdManager.mediationState.collectAsState()
 
     LaunchedEffect(mediationState.isUnityAdsInitialized, showBannerSlot, bannerPlacementId) {
-        if (mediationState.isUnityAdsInitialized && showBannerSlot) {
+        if (mediationState.isUnityAdsInitialized && showBannerSlot && !AdManager.isPlacementUnavailable(AdFormat.BANNER)) {
             onSdkReadyForBanner()
         }
     }
@@ -874,27 +1072,23 @@ private fun ViralBoostWebShell(
             factory = { createWebView() }
         )
 
-        // Mount Unity Banner (BP_Banner_Android) directly above the bottom navigation bar for Free-Tier users
-        if (showBannerSlot) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 66.dp)
-                    .fillMaxWidth()
-                    .height(if (isBannerLoaded) 50.dp else 0.dp)
-                    .background(if (isBannerLoaded) Color(0xFF070712) else Color.Transparent),
-                contentAlignment = Alignment.Center
-            ) {
-                androidx.compose.runtime.key(bannerPlacementId) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxWidth(),
-                        factory = { createUnityBannerView(bannerPlacementId) },
-                        update = { banner ->
-                            banner.visibility = if (isBannerLoaded && showBannerSlot) View.VISIBLE else View.GONE
-                        }
-                    )
+        // Mount Unity Banner (BP_Banner_Android) inside a FrameLayout right above the WebView bottom bar
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 66.dp)
+                .fillMaxWidth()
+                .height(if (showBannerSlot && isBannerLoaded) 50.dp else 0.dp)
+                .background(if (showBannerSlot && isBannerLoaded) Color(0xFF070712) else Color.Transparent),
+            contentAlignment = Alignment.Center
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxWidth(),
+                factory = { createUnityBannerContainer() },
+                update = { container ->
+                    container.visibility = if (isBannerLoaded && showBannerSlot) View.VISIBLE else View.GONE
                 }
-            }
+            )
         }
     }
 }

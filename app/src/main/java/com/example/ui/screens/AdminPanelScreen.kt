@@ -932,7 +932,7 @@ private fun AdminAdMobSettingsDashboard(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Unity Ads Banner (Banner_Android), Interstitial (Interstitial_Android), Rewarded (Rewarded_Android), Owner UPI ID, and Affiliate credentials are saved to local Room Database with immediate synchronous commit.",
+                    text = "Unity Ads Banner (BP_Banner_Android), Interstitial (BP_Interstitial_Android), Rewarded (BP_Rewarded_Android), Owner UPI ID, and Affiliate credentials are saved to local Room Database with immediate synchronous commit.",
                     fontSize = 11.sp,
                     color = Color.LightGray,
                     lineHeight = 15.sp
@@ -1114,7 +1114,7 @@ private fun AdminAdMobSettingsDashboard(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 AdminConfigTextField(
-                    label = "Unity Banner Placement ID (Default: Banner_Android)",
+                    label = "Unity Banner Placement ID (Default: BP_Banner_Android)",
                     value = unityBannerPlacementId,
                     onValueChange = { unityBannerPlacementId = it },
                     onSaveField = {
@@ -1122,14 +1122,14 @@ private fun AdminAdMobSettingsDashboard(
                     },
                     onClearField = {
                         unityBannerPlacementId = ""
-                        statusActionNote = "Cleared Unity Banner Placement ID field — enter a new ID or Save to restore default (Banner_Android)."
+                        statusActionNote = "Cleared Unity Banner Placement ID field — enter a new ID or Save to restore default (BP_Banner_Android)."
                     },
                     testTag = "config_unity_banner_id"
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
                 AdminConfigTextField(
-                    label = "Unity Interstitial Placement ID (Default: Interstitial_Android)",
+                    label = "Unity Interstitial Placement ID (Default: BP_Interstitial_Android)",
                     value = unityInterstitialPlacementId,
                     onValueChange = { unityInterstitialPlacementId = it },
                     onSaveField = {
@@ -1137,14 +1137,14 @@ private fun AdminAdMobSettingsDashboard(
                     },
                     onClearField = {
                         unityInterstitialPlacementId = ""
-                        statusActionNote = "Cleared Unity Interstitial Placement ID field — enter a new ID or Save to restore default (Interstitial_Android)."
+                        statusActionNote = "Cleared Unity Interstitial Placement ID field — enter a new ID or Save to restore default (BP_Interstitial_Android)."
                     },
                     testTag = "config_unity_interstitial_id"
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
                 AdminConfigTextField(
-                    label = "Unity Rewarded Placement ID (Default: Rewarded_Android)",
+                    label = "Unity Rewarded Placement ID (Default: BP_Rewarded_Android)",
                     value = unityRewardedPlacementId,
                     onValueChange = { unityRewardedPlacementId = it },
                     onSaveField = {
@@ -1152,7 +1152,7 @@ private fun AdminAdMobSettingsDashboard(
                     },
                     onClearField = {
                         unityRewardedPlacementId = ""
-                        statusActionNote = "Cleared Unity Rewarded Placement ID field — enter a new ID or Save to restore default (Rewarded_Android)."
+                        statusActionNote = "Cleared Unity Rewarded Placement ID field — enter a new ID or Save to restore default (BP_Rewarded_Android)."
                     },
                     testTag = "config_unity_rewarded_id"
                 )
@@ -1232,7 +1232,7 @@ private fun AdminAdMobSettingsDashboard(
                             unityInterstitialPlacementId = MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID
                             unityRewardedPlacementId = MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID
                             commitConfigToRoomAndMediation(
-                                "🔄 Restored & Saved Default Unity IDs (800427608, Banner_Android, Interstitial_Android, Rewarded_Android)"
+                                "🔄 Restored & Saved Default Unity IDs (800427608, BP_Banner_Android, BP_Interstitial_Android, BP_Rewarded_Android)"
                             )
                         },
                         modifier = Modifier

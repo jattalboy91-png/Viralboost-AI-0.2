@@ -62,8 +62,8 @@ fun BannerAdView(
     modifier: Modifier = Modifier
 ) {
     val mediationState by AdManager.mediationState.collectAsState()
-    // 100% Ad-Free for VIP Creators or when disabled
-    if (isVip || !mediationState.isUnityAdsActive) return
+    // 100% Ad-Free for VIP Creators or when disabled or placement unavailable
+    if (isVip || !mediationState.isUnityAdsActive || AdManager.isPlacementUnavailable(AdFormat.BANNER)) return
 
     val context = LocalContext.current
     val isPreview = LocalInspectionMode.current
@@ -71,10 +71,17 @@ fun BannerAdView(
     val resolvedUnityGameId = unityGameId.trim().ifBlank {
         mediationState.unityGameId.ifBlank { MonetizationConstants.UNITY_GAME_ID }
     }
-    val resolvedUnityBannerPlacement = AdManager.normalizeStandalonePlacement(
-        unityBannerPlacementId.ifBlank { mediationState.unityBannerPlacementId },
-        AdFormat.BANNER
+    val resolvedUnityBannerPlacement = AdManager.resolveEffectivePlacement(
+        AdFormat.BANNER,
+        unityBannerPlacementId.ifBlank { mediationState.unityBannerPlacementId }
     )
+    if (!AdManager.canInvokeStandaloneLoad(resolvedUnityBannerPlacement)) {
+        AdManager.markPlacementUnavailable(
+            AdFormat.BANNER,
+            "$resolvedUnityBannerPlacement requires Header Bidding adMarkup/objectId or a Waterfall placement"
+        )
+        return
+    }
 
     var reloadTick by remember { mutableIntStateOf(0) }
     var unityBannerLoaded by remember { mutableStateOf(false) }
@@ -136,11 +143,17 @@ fun BannerAdView(
                             ) {
                                 unityBannerLoaded = false
                                 bannerAdView?.visibility = View.GONE
+                                val errMsg = errorInfo?.errorMessage.orEmpty()
                                 AdManager.reportNetworkFailure(
                                     AdNetwork.UNITY_ADS,
                                     AdFormat.BANNER,
-                                    errorInfo?.errorMessage ?: "Unity Banner load failed"
+                                    errMsg.ifBlank { "Unity Banner load failed" }
                                 )
+                                if (AdManager.isNonRetryablePlacementMessage(errMsg)) {
+                                    AdManager.markPlacementUnavailable(AdFormat.BANNER, errMsg)
+                                } else if (errMsg.contains("NO_FILL", ignoreCase = true)) {
+                                    AdManager.recordNoFillAndMaybeActivateSessionTestMode(context.applicationContext)
+                                }
                             }
 
                             override fun onBannerLeftApplication(bannerAdView: BannerView?) {}

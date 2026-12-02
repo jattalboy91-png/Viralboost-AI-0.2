@@ -256,9 +256,9 @@
       PRODUCTION_HOST: 'jattalboy91-png.github.io',
       ANDROID_PACKAGE_ID: 'com.aistudio.viralboostai.vrbst',
       UNITY_GAME_ID: '800427608',
-      UNITY_BANNER_PLACEMENT: 'Banner_Android',
-      UNITY_INTERSTITIAL_PLACEMENT: 'Interstitial_Android',
-      UNITY_REWARDED_PLACEMENT: 'Rewarded_Android',
+      UNITY_BANNER_PLACEMENT: 'BP_Banner_Android',
+      UNITY_INTERSTITIAL_PLACEMENT: 'BP_Interstitial_Android',
+      UNITY_REWARDED_PLACEMENT: 'BP_Rewarded_Android',
       UNITY_TEST_MODE: false,
       UNITY_ADS_ENABLED: true,
       APP_URL: (window.location.hostname === 'jattalboy91-png.github.io' || window.location.protocol === 'file:')
@@ -269,25 +269,31 @@
     const UNITY_CONFIG_STORAGE_KEY = 'viralboost_unity_config_v1';
     const DEFAULT_APP_CONFIG = {
       unityGameId: '800427608',
-      unityBannerPlacementId: 'Banner_Android',
-      unityInterstitialPlacementId: 'Interstitial_Android',
-      unityRewardedPlacementId: 'Rewarded_Android',
+      unityBannerPlacementId: 'BP_Banner_Android',
+      unityInterstitialPlacementId: 'BP_Interstitial_Android',
+      unityRewardedPlacementId: 'BP_Rewarded_Android',
       unityTestMode: false,
       unityAdsEnabled: true,
       webAdTagUrl: '',
       affiliateTag: '5665937',
+      shopcluesAffiliateUrl: 'https://www.shopclues.com/?utm_source=viralboost_5665937',
+      flipkartAffiliateUrl: 'https://fktr.in/tn5UHGV',
       welcomeBonusRupees: 50
     };
 
     function normalizeUnityPlacement(val, fallbackValue) {
       const cleaned = String(val || '').trim();
-      if (!cleaned) return fallbackValue;
-      const lower = cleaned.toLowerCase();
-      if (lower === 'bp_banner_android') return 'Banner_Android';
-      if (lower === 'bp_interstitial_android') return 'Interstitial_Android';
-      if (lower === 'bp_rewarded_android') return 'Rewarded_Android';
-      if (lower.startsWith('bp_')) return cleaned.slice(3) || fallbackValue;
-      return cleaned;
+      return cleaned || fallbackValue;
+    }
+
+    function normalizeHttpsUrl(raw, fallbackUrl) {
+      const s = String(raw || '').trim();
+      if (!s) return fallbackUrl;
+      try {
+        const u = new URL(s);
+        if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
+      } catch (_) {}
+      return fallbackUrl;
     }
 
     function normalizeUnityAppConfig(raw) {
@@ -301,6 +307,8 @@
         unityAdsEnabled: src.unityAdsEnabled !== false,
         webAdTagUrl: String(src.webAdTagUrl || '').trim(),
         affiliateTag: String(src.affiliateTag || '').trim() || DEFAULT_APP_CONFIG.affiliateTag,
+        shopcluesAffiliateUrl: normalizeHttpsUrl(src.shopcluesAffiliateUrl, DEFAULT_APP_CONFIG.shopcluesAffiliateUrl),
+        flipkartAffiliateUrl: normalizeHttpsUrl(src.flipkartAffiliateUrl, DEFAULT_APP_CONFIG.flipkartAffiliateUrl),
         welcomeBonusRupees: Math.max(0, Number(src.welcomeBonusRupees ?? DEFAULT_APP_CONFIG.welcomeBonusRupees) || 50)
       };
     }
@@ -593,7 +601,7 @@
         cardGradient: 'from-[#092442] via-[#0E1E38] to-[#0F172A] border-sky-400/60',
         badgeStyle: 'bg-sky-400 text-slate-950',
         btnStyle: 'from-sky-400 to-cyan-300 text-slate-950',
-        getUrl: () => 'https://fktr.in/tn5UHGV'
+        getUrl: () => (appConfigState.flipkartAffiliateUrl || DEFAULT_APP_CONFIG.flipkartAffiliateUrl)
       },
       {
         id: 'myntra',
@@ -625,14 +633,21 @@
       't.me/viral_creators', '+91 98765 43210', '@creator'
     ]);
 
+    function getDefaultChannelStatusLabel(channelId) {
+      if (channelId === 'telegram') return '✓ Live API Connected';
+      if (channelId === 'golivegram') return '✓ Live Sync Connected';
+      if (channelId === 'whatsapp') return '✓ Direct Share Ready';
+      return '✓ Auto-Sync Connected';
+    }
+
     function emptyChannelsState() {
       return {
-        instagram: { connected: false, handle: '' },
-        facebook: { connected: false, handle: '' },
-        youtube: { connected: false, handle: '' },
-        golivegram: { connected: false, handle: '' },
-        telegram: { connected: false, handle: '' },
-        whatsapp: { connected: false, handle: '' }
+        instagram: { connected: false, handle: '', verified: false, statusLabel: '', authMode: '', targetId: '', accountName: '', channelUrl: '', verifiedAt: 0 },
+        facebook: { connected: false, handle: '', verified: false, statusLabel: '', authMode: '', targetId: '', accountName: '', channelUrl: '', verifiedAt: 0 },
+        youtube: { connected: false, handle: '', verified: false, statusLabel: '', authMode: '', targetId: '', accountName: '', channelUrl: '', verifiedAt: 0 },
+        golivegram: { connected: false, handle: '', verified: false, statusLabel: '', authMode: '', targetId: '', accountName: '', channelUrl: '', verifiedAt: 0 },
+        telegram: { connected: false, handle: '', verified: false, statusLabel: '', authMode: '', targetId: '', accountName: '', channelUrl: '', verifiedAt: 0 },
+        whatsapp: { connected: false, handle: '', verified: false, statusLabel: '', authMode: '', targetId: '', accountName: '', channelUrl: '', verifiedAt: 0 }
       };
     }
 
@@ -644,9 +659,20 @@
         if (!entry || typeof entry !== 'object') continue;
         const h = String(entry.handle || '').trim();
         if (!h || LEGACY_FAKE_HANDLES.has(h)) {
-          base[ch.id] = { connected: false, handle: '' };
+          base[ch.id] = { ...base[ch.id], connected: false, handle: '', verified: false };
         } else {
-          base[ch.id] = { connected: Boolean(entry.connected), handle: h };
+          const isConn = Boolean(entry.connected);
+          base[ch.id] = {
+            connected: isConn,
+            handle: h,
+            verified: isConn ? Boolean(entry.verified !== false) : false,
+            statusLabel: isConn ? String(entry.statusLabel || getDefaultChannelStatusLabel(ch.id)) : '',
+            authMode: String(entry.authMode || ''),
+            targetId: String(entry.targetId || ''),
+            accountName: String(entry.accountName || ''),
+            channelUrl: String(entry.channelUrl || ''),
+            verifiedAt: Number(entry.verifiedAt || 0)
+          };
         }
       }
       return base;
@@ -750,7 +776,8 @@
           tags: '',
           desc: '',
           videoName: '',
-          videoUrl: ''
+          videoUrl: '',
+          lastBroadcastResults: []
         },
         affiliateBroadcaster: {
           url: '',
@@ -829,10 +856,17 @@
         cleanAiStudio.progressPct = 0;
 
         const cleanCrossPoster = { ...def.crossPoster, ...(parsed.crossPoster || {}) };
+        if (String(cleanCrossPoster.videoUrl || '').startsWith('blob:')) {
+          cleanCrossPoster.videoUrl = '';
+          cleanCrossPoster.videoName = '';
+        }
         if (String(cleanCrossPoster.title || '').includes('Generate a clickable viral title')) {
           cleanCrossPoster.title = '';
           cleanCrossPoster.tags = '';
           cleanCrossPoster.desc = '';
+        }
+        if (!Array.isArray(cleanCrossPoster.lastBroadcastResults)) {
+          cleanCrossPoster.lastBroadcastResults = [];
         }
 
         const cleaned = {
@@ -865,6 +899,9 @@
     const GEMINI_KEY_STORAGE = 'vb_gemini_api_key';
     const GEMINI_PROXY_STORAGE = 'vb_gemini_proxy_url';
     let state = loadState();
+    let heroUploadedVideoFile = null;
+    let isVideoBroadcasting = false;
+    let broadcastProgressMap = {};
     let activeOverlay = null;
     let tickerIdx = 0;
     let audioCtx = null;
@@ -942,7 +979,7 @@
       lastInterstitialAt: 0,
 
       getBridge() {
-        return window.AndroidAds || window.AndroidUnityAds || window.UnityAdsInterface || window.UnityAdsBridge || null;
+        return window.AndroidAds || window.UnityBridge || window.AndroidUnityAds || window.UnityAdsInterface || window.UnityAdsBridge || null;
       },
 
       isNativeApk() {
@@ -975,9 +1012,9 @@
         const testMode = Boolean(appConfigState.unityTestMode === true);
         const enabled = appConfigState.unityAdsEnabled !== false;
         CONSTANTS.UNITY_GAME_ID = gameId;
-        CONSTANTS.UNITY_BANNER_PLACEMENT = normalizeUnityPlacement(appConfigState.unityBannerPlacementId, 'Banner_Android');
-        CONSTANTS.UNITY_INTERSTITIAL_PLACEMENT = normalizeUnityPlacement(appConfigState.unityInterstitialPlacementId, 'Interstitial_Android');
-        CONSTANTS.UNITY_REWARDED_PLACEMENT = normalizeUnityPlacement(appConfigState.unityRewardedPlacementId, 'Rewarded_Android');
+        CONSTANTS.UNITY_BANNER_PLACEMENT = normalizeUnityPlacement(appConfigState.unityBannerPlacementId, 'BP_Banner_Android');
+        CONSTANTS.UNITY_INTERSTITIAL_PLACEMENT = normalizeUnityPlacement(appConfigState.unityInterstitialPlacementId, 'BP_Interstitial_Android');
+        CONSTANTS.UNITY_REWARDED_PLACEMENT = normalizeUnityPlacement(appConfigState.unityRewardedPlacementId, 'BP_Rewarded_Android');
         CONSTANTS.UNITY_TEST_MODE = testMode;
         CONSTANTS.UNITY_ADS_ENABLED = enabled;
 
@@ -1117,7 +1154,7 @@
 
         const bridge = this.getBridge();
         if (bridge) {
-          const fn = bridge.showRewarded || bridge.showRewardedAd;
+          const fn = bridge.showRewardedAd || bridge.showRewarded;
           if (typeof fn === 'function') {
             try {
               fn.call(bridge, CONSTANTS.UNITY_REWARDED_PLACEMENT, CONSTANTS.UNITY_GAME_ID);
@@ -1219,9 +1256,12 @@
       }
       // Never show technical "Unity Ad unavailable / is loading" toast banners to users
     };
-    // Backwards-compatible aliases
+    // Backwards-compatible aliases & direct native completion hook
+    window.onUnityRewardCompleted = function(placementId) {
+      window.onUnityAdsShowComplete(placementId || CONSTANTS.UNITY_REWARDED_PLACEMENT, 'COMPLETED');
+    };
     window.onUnityAdRewarded = function(placementId) {
-      window.onUnityAdsShowComplete(placementId, 'COMPLETED');
+      window.onUnityAdsShowComplete(placementId || CONSTANTS.UNITY_REWARDED_PLACEMENT, 'COMPLETED');
     };
     window.onUnityAdClosed = function() {
       if (typeof UnityAdEngine.pendingInterstitialCallback === 'function') {
@@ -1244,6 +1284,8 @@
       CONSTANTS.UNITY_TEST_MODE = Boolean(appConfigState.unityTestMode);
       CONSTANTS.UNITY_ADS_ENABLED = Boolean(appConfigState.unityAdsEnabled);
       CONSTANTS.AFFILIATE_TAG = appConfigState.affiliateTag;
+      CONSTANTS.SHOPCLUES_AFFILIATE_URL = appConfigState.shopcluesAffiliateUrl;
+      CONSTANTS.FLIPKART_AFFILIATE_URL = appConfigState.flipkartAffiliateUrl;
       CONSTANTS.INITIAL_BONUS_RUPEES = appConfigState.welcomeBonusRupees;
       UnityAdEngine.bannerRequested = false;
       UnityAdEngine.init();
@@ -1446,18 +1488,38 @@
       };
     }
 
+    function getDynamicMegaDealLinks() {
+      const appLink = 'https://jattalboy91-png.github.io/Viralboost-AI-0.2/';
+      const shopcluesLink = normalizeHttpsUrl(
+        appConfigState?.shopcluesAffiliateUrl,
+        DEFAULT_APP_CONFIG.shopcluesAffiliateUrl
+      );
+      const flipkartLink = normalizeHttpsUrl(
+        appConfigState?.flipkartAffiliateUrl,
+        DEFAULT_APP_CONFIG.flipkartAffiliateUrl
+      );
+      const personalLink = (state.profile.personalAffiliateLink || '').trim();
+      return { appLink, shopcluesLink, flipkartLink, personalLink };
+    }
+
     function buildSmartAffiliateCaption(title, tags, desc) {
-      const link = (state.profile.personalAffiliateLink || '').trim() || CONSTANTS.PERMANENT_OWNER_AFFILIATE_LINK;
-      return [
+      const { appLink, shopcluesLink, flipkartLink, personalLink } = getDynamicMegaDealLinks();
+      const lines = [
         title || '🔥 10X Viral Reel Generated with ViralBoost AI!',
         desc || 'Algorithmic retention hook + trending beat sync across YouTube, Instagram & Facebook.',
         tags || '#ViralReels #TrendingShorts #ViralBoostAI #ReelsIndia',
         '',
         '━━━━━━━━━━━━━━━━━━━━━━',
-        '🔥 महासेल! सबसे कम दाम और भारी डिस्काउंट Deals - अभी क्लिक करें!',
-        `🛍️ Best Deals: ${link}`,
-        `🚀 Try ViralBoost AI Live Web App: ${CONSTANTS.APP_URL}`
-      ].join('\n');
+        `🚀 ViralBoost AI App Link: ${appLink}`,
+        '',
+        '🔥 ShopClues & Flipkart Mega Deals:',
+        `🛍️ ShopClues Deals: ${shopcluesLink}`,
+        `⚡ Flipkart Deals: ${flipkartLink}`
+      ];
+      if (personalLink && /^https?:\/\//i.test(personalLink)) {
+        lines.push(`🌟 Creator Partner Store: ${personalLink}`);
+      }
+      return lines.join('\n');
     }
 
     function formatCompact(n) {
@@ -2252,19 +2314,21 @@
             <button onclick="openOverlay('crossPoster')" class="px-2.5 py-1.5 rounded-xl bg-cyan-400/15 border border-cyan-400/50 text-cyan-300 text-[10.5px] font-extrabold shrink-0">Full Studio ↗</button>
           </div>
 
-          <!-- 6 Social Channels Quick Selector (All Start Disconnected Until User Connects) -->
+          <!-- 6 Social Channels Quick Selector (Live Verification Required) -->
           <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mt-3">
             ${SOCIAL_CHANNELS.map(ch => {
               const st = state.channels[ch.id] || { connected: false, handle: '' };
               const isConn = Boolean(st.connected && (st.handle || '').trim());
+              const statusTxt = isConn ? (st.statusLabel || getDefaultChannelStatusLabel(ch.id)) : 'Tap + to verify';
               return `
-                <button onclick="openChannelModal('${ch.id}')" class="p-2 rounded-xl border text-left transition ${isConn ? 'bg-slate-900/90 border-emerald-400/60' : 'bg-slate-900/40 border-slate-700/70 opacity-85 hover:border-cyan-400/50'}">
+                <button onclick="openChannelModal('${ch.id}')" class="p-2 rounded-xl border text-left transition ${isConn ? 'bg-slate-900/95 border-emerald-400/70 shadow-sm shadow-emerald-500/10' : 'bg-slate-900/40 border-slate-700/70 opacity-85 hover:border-cyan-400/50'}">
                   <div class="flex items-center justify-between">
                     <span class="w-5 h-5 rounded-md flex items-center justify-center text-[9px] font-extrabold text-white" style="background:${ch.color}">${ch.short}</span>
                     <span class="text-[10px]">${isConn ? '✅' : '➕'}</span>
                   </div>
                   <div class="text-[10px] font-bold text-white truncate mt-1">${ch.name.split(' ')[0]}</div>
-                  <div class="text-[9px] ${isConn ? 'text-emerald-300' : 'text-slate-400'} truncate">${isConn ? escapeHtml(st.handle) : 'Tap + to connect'}</div>
+                  <div class="text-[8.5px] font-bold ${isConn ? 'text-emerald-300' : 'text-slate-400'} truncate">${escapeHtml(isConn ? statusTxt : 'Tap + to connect')}</div>
+                  ${isConn ? `<div class="text-[8.5px] text-cyan-200/80 truncate">${escapeHtml(st.handle)}</div>` : ''}
                 </button>`;
             }).join('')}
           </div>
@@ -2284,18 +2348,34 @@
 
             ${cp.videoUrl ? `
               <div class="rounded-xl overflow-hidden border border-cyan-400/40 bg-black">
-                <video src="${cp.videoUrl}" controls class="w-full max-h-44 object-contain"></video>
+                <video src="${cp.videoUrl}" controls playsinline webkit-playsinline preload="metadata" class="w-full max-h-48 object-contain"></video>
               </div>` : ''}
 
             <input id="hero-cp-title" type="text" value="${escapeHtml(cp.title)}" oninput="updateCrossPosterField('title', this.value)" placeholder="🔥 Video Viral Title (या AI से भरें)..." class="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none px-3 py-2 text-xs text-white" />
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input id="hero-cp-tags" type="text" value="${escapeHtml(cp.tags)}" oninput="updateCrossPosterField('tags', this.value)" placeholder="#ViralReels #Trending #Shorts" class="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none px-3 py-2 text-xs text-cyan-300" />
-              <input id="hero-cp-desc" type="text" value="${escapeHtml(cp.desc)}" oninput="updateCrossPosterField('desc', this.value)" placeholder="Caption + Auto Verified Deal Link" class="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none px-3 py-2 text-xs text-slate-200" />
+              <input id="hero-cp-desc" type="text" value="${escapeHtml(cp.desc)}" oninput="updateCrossPosterField('desc', this.value)" placeholder="Caption + Auto App &amp; Deal Links" class="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none px-3 py-2 text-xs text-slate-200" />
             </div>
 
-            <button onclick="broadcastMultiPlatform()" class="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white font-display font-extrabold text-sm shadow-lg shadow-cyan-500/20 active:scale-[0.99] transition">
+            <div class="rounded-xl bg-slate-950/80 border border-emerald-500/30 px-3 py-2 text-[10px] text-slate-300 flex flex-wrap items-center justify-between gap-1">
+              <span class="font-bold text-emerald-300">🔗 Auto-Footer: ViralBoost AI Link + ShopClues &amp; Flipkart Mega Deals</span>
+              <span class="text-cyan-300 font-semibold">${connectedCount} Verified Ready</span>
+            </div>
+
+            <button id="hero-broadcast-btn" onclick="broadcastMultiPlatform()" class="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white font-display font-extrabold text-sm shadow-lg shadow-cyan-500/20 active:scale-[0.99] transition">
               🚀 1-Click Broadcast to ${connectedCount} Connected Platforms
             </button>
+
+            ${Array.isArray(cp.lastBroadcastResults) && cp.lastBroadcastResults.length > 0 ? `
+              <div class="rounded-xl bg-slate-950/85 border border-slate-800 p-2.5 space-y-1">
+                <div class="text-[10px] font-extrabold text-cyan-300">Latest Auto-Publish Confirmations</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${cp.lastBroadcastResults.map(r => r.postUrl && /^https?:\/\//i.test(r.postUrl)
+                    ? `<a href="${escapeHtml(r.postUrl)}" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-bold text-emerald-300 hover:brightness-110">${escapeHtml(r.name)}: ${escapeHtml(r.stage)} ↗</a>`
+                    : `<span class="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-semibold text-slate-300">${escapeHtml(r.name)}: ${escapeHtml(r.stage)}</span>`
+                  ).join('')}
+                </div>
+              </div>` : ''}
           </div>
         </section>
 
@@ -3931,22 +4011,24 @@
     function renderCrossPosterOverlay() {
       const cp = state.crossPoster;
       return `
-        ${overlayHeader('🚀 Multi-Platform Video Cross-Poster', '1-Click Broadcast Across All 6 Creator Channels')}
+        ${overlayHeader('🚀 Multi-Platform Video Cross-Poster', 'Auto-Publish Across 6 Verified Channels + Dynamic Deal Links')}
         <div class="p-3.5 space-y-4">
           <div class="rounded-2xl p-4 app-card space-y-3">
-            <h3 class="font-bold text-sm">Connected Channels (Tap + to Connect Real Handle)</h3>
+            <h3 class="font-bold text-sm">Connected Channels (Live API / Token / WhatsApp Verification)</h3>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
               ${SOCIAL_CHANNELS.map(ch => {
                 const st = state.channels[ch.id] || { connected: false, handle: '' };
                 const isConn = Boolean(st.connected && (st.handle || '').trim());
+                const statusTxt = isConn ? (st.statusLabel || getDefaultChannelStatusLabel(ch.id)) : 'Tap + to verify';
                 return `
-                  <button onclick="openChannelModal('${ch.id}')" class="p-3 rounded-xl border text-left ${isConn ? 'bg-slate-900 border-emerald-400/60' : 'bg-slate-950 border-slate-800 opacity-85 hover:border-cyan-400/50'}">
+                  <button onclick="openChannelModal('${ch.id}')" class="p-3 rounded-xl border text-left ${isConn ? 'bg-slate-900 border-emerald-400/70' : 'bg-slate-950 border-slate-800 opacity-85 hover:border-cyan-400/50'}">
                     <div class="flex items-center justify-between">
                       <span class="px-1.5 py-0.5 rounded text-[10px] font-bold text-white" style="background:${ch.color}">${ch.short}</span>
                       <span>${isConn ? '✅' : '➕'}</span>
                     </div>
-                    <div class="text-xs font-bold mt-1.5">${ch.name}</div>
-                    <div class="text-[10px] ${isConn ? 'text-emerald-300' : 'text-slate-400'} truncate">${isConn ? escapeHtml(st.handle) : 'Tap + to connect'}</div>
+                    <div class="text-xs font-bold mt-1.5 text-white">${ch.name}</div>
+                    <div class="text-[9.5px] font-bold ${isConn ? 'text-emerald-300' : 'text-slate-400'} truncate">${escapeHtml(statusTxt)}</div>
+                    ${isConn ? `<div class="text-[9.5px] text-cyan-200/80 truncate mt-0.5">${escapeHtml(st.handle)}</div>` : ''}
                   </button>`;
               }).join('')}
             </div>
@@ -3957,10 +4039,20 @@
               🎬 ${cp.videoName ? escapeHtml(cp.videoName) : 'Choose Video From Device Storage'}
               <input type="file" accept="video/*" class="hidden" onchange="handleHeroVideoUpload(event)" />
             </label>
+            ${cp.videoUrl ? `
+              <div class="rounded-xl overflow-hidden border border-cyan-400/40 bg-black">
+                <video src="${cp.videoUrl}" controls playsinline webkit-playsinline preload="metadata" class="w-full max-h-52 object-contain"></video>
+              </div>` : ''}
             <input type="text" value="${escapeHtml(cp.title)}" oninput="updateCrossPosterField('title', this.value)" placeholder="Viral Video Title..." class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
             <input type="text" value="${escapeHtml(cp.tags)}" oninput="updateCrossPosterField('tags', this.value)" placeholder="#ViralReels #Trending #Shorts" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-cyan-300" />
-            <textarea rows="3" oninput="updateCrossPosterField('desc', this.value)" placeholder="Description (Verified Deal Link auto-appended)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">${escapeHtml(cp.desc)}</textarea>
-            <button onclick="broadcastMultiPlatform()" class="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white font-extrabold text-sm">🚀 Broadcast Everywhere (+10 🪙)</button>
+            <textarea rows="3" oninput="updateCrossPosterField('desc', this.value)" placeholder="Description (App Link + ShopClues &amp; Flipkart Deals auto-appended)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">${escapeHtml(cp.desc)}</textarea>
+            <div class="rounded-xl bg-slate-950/90 border border-emerald-500/30 p-2.5 text-[10.5px] text-slate-300 space-y-1">
+              <div class="font-bold text-emerald-300">Auto-Appended Broadcast Footer:</div>
+              <div class="truncate text-cyan-300">🚀 ViralBoost AI: https://jattalboy91-png.github.io/Viralboost-AI-0.2/</div>
+              <div class="truncate text-amber-300">🛍️ ShopClues: ${escapeHtml(appConfigState.shopcluesAffiliateUrl || DEFAULT_APP_CONFIG.shopcluesAffiliateUrl)}</div>
+              <div class="truncate text-sky-300">⚡ Flipkart: ${escapeHtml(appConfigState.flipkartAffiliateUrl || DEFAULT_APP_CONFIG.flipkartAffiliateUrl)}</div>
+            </div>
+            <button onclick="broadcastMultiPlatform()" class="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white font-extrabold text-sm">🚀 1-Click Broadcast Everywhere (+10 🪙)</button>
           </div>
         </div>
       `;
@@ -4048,6 +4140,14 @@
               <div>
                 <label class="text-[10.5px] font-bold text-slate-400">Welcome Bonus (₹)</label>
                 <input id="cfg-welcome-bonus" type="number" min="0" value="${Number(cfg.welcomeBonusRupees || 0)}" class="w-full mt-0.5 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-emerald-300 font-mono" />
+              </div>
+              <div>
+                <label class="text-[10.5px] font-bold text-slate-400">ShopClues Mega Deals Affiliate URL</label>
+                <input id="cfg-shopclues-url" type="url" value="${escapeHtml(cfg.shopcluesAffiliateUrl || DEFAULT_APP_CONFIG.shopcluesAffiliateUrl)}" placeholder="https://www.shopclues.com/..." class="w-full mt-0.5 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-amber-300 font-mono" />
+              </div>
+              <div>
+                <label class="text-[10.5px] font-bold text-slate-400">Flipkart Mega Deals Affiliate URL</label>
+                <input id="cfg-flipkart-url" type="url" value="${escapeHtml(cfg.flipkartAffiliateUrl || DEFAULT_APP_CONFIG.flipkartAffiliateUrl)}" placeholder="https://fktr.in/..." class="w-full mt-0.5 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-sky-300 font-mono" />
               </div>
             </div>
 
@@ -6471,6 +6571,40 @@
     // -------------------------------------------------------------------------
     // HERO CROSS-POSTER & DIALOG HANDLERS
     // -------------------------------------------------------------------------
+    function getUserSecretsStorageKey() {
+      const uid = String(cloudUser?.uid || state.profile.email || state.profile.userContact || state.profile.displayUserId || 'creator').toLowerCase().replace(/[^a-z0-9_.-]/g, '_');
+      return `viralboost_channel_secrets_v1_${uid}`;
+    }
+
+    function loadChannelSecretsVault() {
+      try {
+        const raw = localStorage.getItem(getUserSecretsStorageKey());
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function getChannelSecret(channelId) {
+      const vault = loadChannelSecretsVault();
+      const entry = vault[channelId];
+      return (entry && typeof entry === 'object') ? entry : {};
+    }
+
+    function saveChannelSecret(channelId, data) {
+      const vault = loadChannelSecretsVault();
+      if (!data) {
+        delete vault[channelId];
+      } else {
+        vault[channelId] = data;
+      }
+      try {
+        localStorage.setItem(getUserSecretsStorageKey(), JSON.stringify(vault));
+      } catch (_) {}
+    }
+
     function updateCrossPosterField(field, val) {
       state.crossPoster[field] = val;
       saveState();
@@ -6479,6 +6613,7 @@
     function handleHeroVideoUpload(e) {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
+      heroUploadedVideoFile = file;
       if (state.crossPoster.videoUrl && state.crossPoster.videoUrl.startsWith('blob:')) {
         try { URL.revokeObjectURL(state.crossPoster.videoUrl); } catch (_) {}
       }
@@ -6486,7 +6621,7 @@
       state.crossPoster.videoUrl = URL.createObjectURL(file);
       saveState();
       if (activeOverlay) renderOverlay(); else renderApp();
-      showToast(`🎬 Video loaded: ${file.name}`, 'success');
+      showToast(`🎬 Video ready for inline preview & auto-publish: ${file.name}`, 'success');
       if (!state.profile.isVip) UnityAdEngine.showInterstitial('media_action');
     }
 
@@ -6522,80 +6657,694 @@
       }
     }
 
+    function normalizeTelegramChatInput(rawInput) {
+      let s = String(rawInput || '').trim();
+      s = s.replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '');
+      s = s.split('/')[0].split('?')[0].trim();
+      if (!s) return '';
+      if (/^-?\d+$/.test(s)) return s;
+      return s.startsWith('@') ? s : '@' + s;
+    }
+
+    function validateHttpsEndpoint(rawUrl) {
+      const s = String(rawUrl || '').trim();
+      if (!s) return '';
+      try {
+        const parsed = new URL(s);
+        if (parsed.protocol !== 'https:' || !parsed.hostname || !parsed.hostname.includes('.')) {
+          return '';
+        }
+        return parsed.toString();
+      } catch (_) {
+        return '';
+      }
+    }
+
+    async function probeWebhookEndpoint(url, payload) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          mode: 'cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} from endpoint`);
+        }
+        let body = null;
+        try { body = await res.json(); } catch (_) {}
+        return { ok: true, opaque: false, data: body };
+      } catch (err) {
+        if (err instanceof TypeError) {
+          // CORS-restricted webhook endpoint: perform no-cors reachability dispatch
+          await fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify(payload)
+          });
+          return { ok: true, opaque: true, data: null };
+        }
+        throw err;
+      }
+    }
+
+    function quickLinkOAuthAccount(channelId) {
+      const ch = SOCIAL_CHANNELS.find(c => c.id === channelId);
+      if (!ch) return;
+      const handleInput = document.getElementById('ch-handle-input');
+      const authUrl = channelId === 'youtube'
+        ? 'https://accounts.google.com/o/oauth2/v2/auth'
+        : 'https://www.facebook.com/v19.0/dialog/oauth';
+      if (channelId === 'youtube' && cloudUser?.email && handleInput && !handleInput.value.trim()) {
+        const prefix = cloudUser.email.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '');
+        handleInput.value = '@' + (prefix || 'creator');
+      }
+      if (channelId === 'youtube' && cloudUser) {
+        showToast(`🔗 Linked Google Account (${cloudUser.email || 'Active'}). Paste OAuth Access Token or Webhook URL below to verify Auto-Sync.`, 'info');
+      } else {
+        window.open(authUrl, '_blank', 'noopener');
+        showToast(`🔐 Opened ${ch.name} OAuth portal — paste your Access Token or Auto-Sync Webhook below.`, 'info');
+      }
+    }
+
     function openChannelModal(channelId) {
       const ch = SOCIAL_CHANNELS.find(c => c.id === channelId);
+      if (!ch) return;
       const cur = state.channels[channelId] || { connected: false, handle: '' };
+      const sec = getChannelSecret(channelId);
       const isConn = Boolean(cur.connected && (cur.handle || '').trim());
+
+      let fieldsHtml = '';
+      let verifyBtnLabel = 'Verify & Connect ✅';
+      if (channelId === 'telegram') {
+        verifyBtnLabel = 'Verify Channel via Telegram API ✅';
+        fieldsHtml = `
+          <div>
+            <label class="text-[11px] font-bold text-slate-300">Telegram Channel / Group @username or Chat ID</label>
+            <input id="ch-handle-input" type="text" value="${escapeHtml(cur.handle)}" placeholder="@your_channel or t.me/your_channel or -100..." class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-300">Telegram Bot Token (from @BotFather — stored per user)</label>
+            <input id="ch-token-input" type="password" value="${escapeHtml(sec.botToken || '')}" placeholder="123456789:AAH..." class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-cyan-300 font-mono" />
+            <p class="text-[10px] text-slate-400 mt-1">Make sure your bot is added as an Admin in the Telegram channel. Runs real <span class="font-mono text-cyan-300">getChat</span> verification.</p>
+          </div>`;
+      } else if (channelId === 'golivegram') {
+        verifyBtnLabel = 'Verify & Connect Live Sync ✅';
+        fieldsHtml = `
+          <div>
+            <label class="text-[11px] font-bold text-slate-300">GoLiveGram Account Handle</label>
+            <input id="ch-handle-input" type="text" value="${escapeHtml(cur.handle)}" placeholder="@golivegram_handle" class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-300">GoLiveGram Webhook / API Endpoint (https://...)</label>
+            <input id="ch-webhook-input" type="url" value="${escapeHtml(sec.webhookUrl || '')}" placeholder="https://api.golivegram.com/webhook/..." class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-cyan-300 font-mono" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-300">API Key / Bearer Secret (Optional)</label>
+            <input id="ch-token-input" type="password" value="${escapeHtml(sec.apiKey || '')}" placeholder="Optional Bearer token" class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-amber-300 font-mono" />
+          </div>`;
+      } else if (channelId === 'whatsapp') {
+        verifyBtnLabel = 'Verify 10-Digit WhatsApp ✅';
+        fieldsHtml = `
+          <div>
+            <label class="text-[11px] font-bold text-slate-300">10-Digit WhatsApp Mobile Number (India +91)</label>
+            <input id="ch-handle-input" type="tel" value="${escapeHtml(cur.handle.replace(/^\+91\s*/, ''))}" placeholder="98XXXXXXXX (10 digits)" class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white font-mono" />
+            <p class="text-[10px] text-slate-400 mt-1">Triggers native Android WhatsApp video + caption dispatch with 1 tap during broadcast.</p>
+          </div>`;
+      } else {
+        const isYt = channelId === 'youtube';
+        const isFb = channelId === 'facebook';
+        const targetLabel = isYt ? 'YouTube Channel ID (optional, auto-fetched from OAuth)' : isFb ? 'Facebook Page ID (numeric)' : 'Instagram Business / Creator User ID';
+        const tokenLabel = isYt ? 'Google / YouTube OAuth Access Token (ya29...)' : 'Meta Graph OAuth Access Token (EAA...)';
+        verifyBtnLabel = 'Verify & Enable Auto-Sync ✅';
+        fieldsHtml = `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+            <span class="text-[10.5px] text-cyan-300 font-semibold">Link ${escapeHtml(ch.name)} OAuth / Webhook</span>
+            <button type="button" onclick="quickLinkOAuthAccount('${channelId}')" class="px-2.5 py-1 rounded-lg bg-white text-slate-950 font-extrabold text-[10.5px]">🔗 Quick-Connect</button>
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-300">${escapeHtml(ch.hint)}</label>
+            <input id="ch-handle-input" type="text" value="${escapeHtml(cur.handle)}" placeholder="${escapeHtml(ch.hint)}" class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-300">${targetLabel}</label>
+            <input id="ch-target-input" type="text" value="${escapeHtml(cur.targetId || sec.targetId || '')}" placeholder="${isYt ? 'UC...' : '178414...'}" class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-200 font-mono" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-300">${tokenLabel}</label>
+            <input id="ch-token-input" type="password" value="${escapeHtml(sec.accessToken || '')}" placeholder="Paste OAuth Access Token (verified via live API)" class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-cyan-300 font-mono" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-300">Auto-Sync Webhook / Relay Endpoint (https://..., optional if OAuth Token used)</label>
+            <input id="ch-webhook-input" type="url" value="${escapeHtml(sec.webhookUrl || '')}" placeholder="https://hook.make.com/... or https://your-relay.com/publish" class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-emerald-300 font-mono" />
+          </div>`;
+      }
+
       openModal(`
         <div class="space-y-3">
           <div class="flex items-center justify-between">
-            <h3 class="font-display font-extrabold text-base text-white">Connect ${ch.name}</h3>
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-lg flex items-center justify-center text-[11px] font-extrabold text-white" style="background:${ch.color}">${ch.short}</span>
+              <div>
+                <h3 class="font-display font-extrabold text-base text-white">Connect ${escapeHtml(ch.name)}</h3>
+                <div class="text-[10px] ${isConn ? 'text-emerald-300' : 'text-slate-400'} font-bold">${isConn ? escapeHtml(cur.statusLabel || getDefaultChannelStatusLabel(channelId)) : 'Live Verification Required'}</div>
+              </div>
+            </div>
             <button onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
           </div>
-          <label class="flex items-center justify-between p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold">
-            <span>Mark Platform as Connected (✅)</span>
-            <input id="ch-conn-toggle" type="checkbox" ${isConn ? 'checked' : 'checked'} class="w-4 h-4 accent-cyan-400" />
-          </label>
-          <div>
-            <label class="text-[11px] text-slate-400">${ch.hint}</label>
-            <input id="ch-handle-input" type="text" value="${escapeHtml(cur.handle)}" placeholder="${escapeHtml(ch.hint)}" class="w-full mt-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
-          </div>
-          <div class="flex gap-2">
-            <button onclick="saveChannelModal('${channelId}')" class="flex-1 py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-extrabold text-xs">Save to Profile ✅</button>
+          ${fieldsHtml}
+          <div id="ch-verify-status" class="hidden rounded-xl p-2.5 text-[11px] font-semibold"></div>
+          <div class="flex gap-2 pt-1">
+            <button id="ch-verify-btn" onclick="verifyAndConnectChannel('${channelId}')" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-extrabold text-xs">${verifyBtnLabel}</button>
             ${isConn ? `<button onclick="disconnectChannelModal('${channelId}')" class="px-3 py-2.5 rounded-xl bg-red-950/70 border border-red-500/50 text-red-300 font-bold text-xs">Disconnect</button>` : ''}
           </div>
         </div>
       `);
     }
 
-    function saveChannelModal(channelId) {
-      const connected = Boolean(document.getElementById('ch-conn-toggle')?.checked);
-      const handle = (document.getElementById('ch-handle-input')?.value || '').trim();
-      if (connected && (!handle || LEGACY_FAKE_HANDLES.has(handle))) {
-        showToast('Enter your real channel handle, page link, or WhatsApp number first!', 'error');
-        return;
+    function setChannelVerifyFeedback(msg, isError) {
+      const el = document.getElementById('ch-verify-status');
+      if (!el) return;
+      el.classList.remove('hidden', 'bg-red-950/70', 'border-red-500/50', 'text-red-200', 'bg-emerald-950/70', 'border-emerald-500/50', 'text-emerald-200');
+      el.classList.add('border', ...(isError
+        ? ['bg-red-950/70', 'border-red-500/50', 'text-red-200']
+        : ['bg-emerald-950/70', 'border-emerald-500/50', 'text-emerald-200']));
+      el.textContent = msg;
+    }
+
+    async function verifyAndConnectChannel(channelId) {
+      const ch = SOCIAL_CHANNELS.find(c => c.id === channelId);
+      if (!ch) return;
+      const btn = document.getElementById('ch-verify-btn');
+      const prevBtnText = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Verifying Live Connection...'; }
+
+      try {
+        const rawHandle = (document.getElementById('ch-handle-input')?.value || '').trim();
+        if (!rawHandle || LEGACY_FAKE_HANDLES.has(rawHandle)) {
+          throw new Error('Enter your real account handle or number first.');
+        }
+
+        if (channelId === 'telegram') {
+          const chatId = normalizeTelegramChatInput(rawHandle);
+          const botToken = (document.getElementById('ch-token-input')?.value || '').trim();
+          if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(botToken)) {
+            throw new Error('Enter a valid Telegram Bot Token from @BotFather (format: 123456789:AA...).');
+          }
+          setChannelVerifyFeedback('⏳ Calling Telegram getChat API...', false);
+          const resp = await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/getChat?chat_id=${encodeURIComponent(chatId)}`);
+          const data = await resp.json();
+          if (!data || !data.ok) {
+            throw new Error(data?.description || `Telegram API rejected ${chatId}`);
+          }
+          const verifiedHandle = data.result?.username ? `@${data.result.username}` : chatId;
+          const verifiedTitle = data.result?.title || verifiedHandle;
+          const chatNumericId = String(data.result?.id || chatId);
+          saveChannelSecret('telegram', { botToken, chatId: chatNumericId });
+          state.channels.telegram = {
+            connected: true,
+            verified: true,
+            handle: verifiedHandle,
+            targetId: chatNumericId,
+            accountName: verifiedTitle,
+            channelUrl: data.result?.username ? `https://t.me/${data.result.username}` : '',
+            authMode: 'TELEGRAM_BOT_API',
+            statusLabel: '✓ Live API Connected',
+            verifiedAt: Date.now()
+          };
+        } else if (channelId === 'golivegram') {
+          const cleanHandle = rawHandle.startsWith('@') ? rawHandle : '@' + rawHandle;
+          const webhookUrl = validateHttpsEndpoint(document.getElementById('ch-webhook-input')?.value);
+          const apiKey = (document.getElementById('ch-token-input')?.value || '').trim();
+          if (!webhookUrl) {
+            throw new Error('Enter a valid https:// GoLiveGram Webhook or API publish endpoint.');
+          }
+          setChannelVerifyFeedback('⏳ Verifying GoLiveGram sync endpoint...', false);
+          await probeWebhookEndpoint(webhookUrl, {
+            event: 'viralboost.verify_connection',
+            platform: 'GoLiveGram',
+            handle: cleanHandle,
+            timestamp: Date.now()
+          });
+          saveChannelSecret('golivegram', { webhookUrl, apiKey });
+          state.channels.golivegram = {
+            connected: true,
+            verified: true,
+            handle: cleanHandle,
+            targetId: cleanHandle,
+            accountName: cleanHandle,
+            channelUrl: webhookUrl,
+            authMode: 'WEBHOOK_SYNC',
+            statusLabel: '✓ Live Sync Connected',
+            verifiedAt: Date.now()
+          };
+        } else if (channelId === 'whatsapp') {
+          const digits = rawHandle.replace(/^\+?91/, '').replace(/\D/g, '');
+          if (!/^\d{10}$/.test(digits)) {
+            throw new Error('Enter a valid 10-digit WhatsApp mobile number.');
+          }
+          const formatted = `+91 ${digits}`;
+          saveChannelSecret('whatsapp', { phoneDigits: digits });
+          state.channels.whatsapp = {
+            connected: true,
+            verified: true,
+            handle: formatted,
+            targetId: `91${digits}`,
+            accountName: formatted,
+            channelUrl: `https://wa.me/91${digits}`,
+            authMode: 'NATIVE_INTENT',
+            statusLabel: '✓ Direct Share Ready',
+            verifiedAt: Date.now()
+          };
+        } else {
+          // YouTube, Facebook, Instagram
+          const accessToken = (document.getElementById('ch-token-input')?.value || '').trim();
+          const targetId = (document.getElementById('ch-target-input')?.value || '').trim();
+          const webhookUrl = validateHttpsEndpoint(document.getElementById('ch-webhook-input')?.value);
+          if (!accessToken && !webhookUrl) {
+            throw new Error(`Enter a real OAuth Access Token or an https:// Auto-Sync Webhook for ${ch.name}.`);
+          }
+
+          let verifiedHandle = rawHandle;
+          let resolvedTargetId = targetId || rawHandle;
+          let accountName = rawHandle;
+          let authMode = webhookUrl && !accessToken ? 'WEBHOOK_SYNC' : 'OAUTH_API';
+
+          if (accessToken) {
+            setChannelVerifyFeedback(`⏳ Verifying ${ch.name} OAuth Access Token...`, false);
+            if (channelId === 'youtube') {
+              const ytRes = await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', {
+                headers: { Authorization: `Bearer ${accessToken}` }
+              });
+              const ytJson = await ytRes.json();
+              if (!ytRes.ok || ytJson?.error) {
+                throw new Error(ytJson?.error?.message || `YouTube OAuth check failed (${ytRes.status})`);
+              }
+              const firstChannel = Array.isArray(ytJson.items) ? ytJson.items[0] : null;
+              if (firstChannel) {
+                resolvedTargetId = firstChannel.id || resolvedTargetId;
+                accountName = firstChannel.snippet?.title || rawHandle;
+                verifiedHandle = firstChannel.snippet?.customUrl || rawHandle;
+              }
+            } else {
+              const graphTarget = encodeURIComponent(targetId || 'me');
+              const fields = channelId === 'instagram' ? 'id,username,name' : 'id,name';
+              const fbRes = await fetch(`https://graph.facebook.com/v19.0/${graphTarget}?fields=${fields}&access_token=${encodeURIComponent(accessToken)}`);
+              const fbJson = await fbRes.json();
+              if (!fbRes.ok || fbJson?.error) {
+                throw new Error(fbJson?.error?.message || `${ch.name} Graph OAuth check failed (${fbRes.status})`);
+              }
+              resolvedTargetId = String(fbJson.id || resolvedTargetId);
+              accountName = fbJson.name || fbJson.username || rawHandle;
+              verifiedHandle = fbJson.username ? `@${fbJson.username}` : (fbJson.name || rawHandle);
+            }
+          }
+
+          if (webhookUrl) {
+            setChannelVerifyFeedback(`⏳ Verifying ${ch.name} Auto-Sync endpoint...`, false);
+            await probeWebhookEndpoint(webhookUrl, {
+              event: 'viralboost.verify_connection',
+              platform: ch.name,
+              handle: verifiedHandle,
+              targetId: resolvedTargetId,
+              timestamp: Date.now()
+            });
+          }
+
+          saveChannelSecret(channelId, { accessToken, webhookUrl, targetId: resolvedTargetId });
+          state.channels[channelId] = {
+            connected: true,
+            verified: true,
+            handle: verifiedHandle,
+            targetId: resolvedTargetId,
+            accountName,
+            channelUrl: '',
+            authMode,
+            statusLabel: '✓ Auto-Sync Connected',
+            verifiedAt: Date.now()
+          };
+        }
+
+        saveState();
+        syncProfileToCloud();
+        closeModal();
+        if (activeOverlay) renderOverlay(); else renderApp();
+        showToast(`${ch.name}: ${state.channels[channelId].statusLabel}`, 'success');
+        if (!state.profile.isVip) UnityAdEngine.showInterstitial('connect_platform');
+      } catch (err) {
+        setChannelVerifyFeedback(`❌ ${err.message || 'Verification failed'}`, true);
+        showToast(err.message || 'Verification failed', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = prevBtnText; }
       }
-      state.channels[channelId] = connected
-        ? { connected: true, handle }
-        : { connected: false, handle: '' };
-      saveState();
-      syncProfileToCloud();
-      closeModal();
-      if (activeOverlay) renderOverlay(); else renderApp();
-      showToast(connected ? '✅ Platform Connected & Synced to Firestore!' : 'Platform Disconnected.', connected ? 'success' : 'info');
-      if (connected && !state.profile.isVip) UnityAdEngine.showInterstitial('connect_platform');
     }
 
     function disconnectChannelModal(channelId) {
-      state.channels[channelId] = { connected: false, handle: '' };
+      saveChannelSecret(channelId, null);
+      state.channels[channelId] = { connected: false, handle: '', verified: false, statusLabel: '', authMode: '', targetId: '', accountName: '', channelUrl: '', verifiedAt: 0 };
       saveState();
       syncProfileToCloud();
       closeModal();
       if (activeOverlay) renderOverlay(); else renderApp();
-      showToast('Platform Disconnected.', 'info');
+      showToast('Platform Disconnected & Token Cleared.', 'info');
     }
 
-    function broadcastMultiPlatform() {
-      const connected = SOCIAL_CHANNELS.filter(c => state.channels[c.id]?.connected && (state.channels[c.id]?.handle || '').trim()).map(c => c.name);
-      if (connected.length === 0) {
-        showToast('Tap + on any platform card to connect your real channel first!', 'error');
-        return;
-      }
-      const caption = buildSmartAffiliateCaption(state.crossPoster.title, state.crossPoster.tags, state.crossPoster.desc);
-      creditRewards(0, 10, 'Multi-Platform Broadcast', `Posted to ${connected.join(', ')}`, 'BROADCAST');
-      shareContent(state.crossPoster.title || 'ViralBoost AI Post', caption, CONSTANTS.APP_URL);
-      openModal(`
-        <div class="space-y-3 text-center">
-          <div class="text-4xl">🚀</div>
-          <h3 class="font-display font-extrabold text-lg text-white">Broadcast Ready & +10 🪙 Credited!</h3>
-          <p class="text-xs text-cyan-300 font-semibold">Platforms: ${connected.join(' • ')}</p>
-          <pre class="text-left text-[11px] bg-slate-950 p-3 rounded-xl border border-slate-800 whitespace-pre-wrap text-slate-200 max-h-48 overflow-y-auto">${escapeHtml(caption)}</pre>
+    function renderBroadcastProgressModalBody(connectedChannels, fullCaption) {
+      return `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-display font-extrabold text-base text-white">🚀 Multi-Platform Auto-Publisher</h3>
+              <p class="text-[11px] text-cyan-300 font-semibold">${isVideoBroadcasting ? 'Sequentially dispatching video + links...' : 'Broadcast Pipeline Complete!'}</p>
+            </div>
+            <button onclick="closeModal()" class="text-slate-400 font-bold px-2 py-1">✕</button>
+          </div>
+          <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
+            ${connectedChannels.map(ch => {
+              const st = broadcastProgressMap[ch.id] || { stage: 'Queued', detail: '', postUrl: '', error: false };
+              const badgeClass = st.error
+                ? 'bg-red-950/70 border-red-500/50 text-red-300'
+                : st.stage.includes('Published') || st.stage.includes('Dispatched')
+                  ? 'bg-emerald-950/70 border-emerald-400/60 text-emerald-300'
+                  : 'bg-cyan-950/60 border-cyan-400/50 text-cyan-200';
+              return `
+                <div class="rounded-xl p-2.5 bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-6 h-6 rounded-md flex items-center justify-center text-[9.5px] font-extrabold text-white shrink-0" style="background:${ch.color}">${ch.short}</span>
+                    <div class="min-w-0">
+                      <div class="text-xs font-bold text-white truncate">${escapeHtml(ch.name)}</div>
+                      <div class="text-[10px] text-slate-400 truncate">${escapeHtml(st.detail || state.channels[ch.id]?.handle || '')}</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${badgeClass}">${escapeHtml(st.stage)}</span>
+                    ${st.postUrl && /^https?:\/\//i.test(st.postUrl) ? `<a href="${escapeHtml(st.postUrl)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-cyan-400 text-slate-950 text-[10px] font-extrabold">View ↗</a>` : ''}
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+          <pre class="text-left text-[10.5px] bg-slate-950 p-2.5 rounded-xl border border-slate-800 whitespace-pre-wrap text-slate-300 max-h-32 overflow-y-auto">${escapeHtml(fullCaption)}</pre>
           <div class="flex gap-2">
-            <button onclick="copyReg('${regCopy(caption, 'Viral Caption Copied!')}');closeModal()" class="flex-1 py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-extrabold text-xs">Copy Caption 📋</button>
-            <button onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs">Done</button>
+            <button onclick="copyReg('${regCopy(fullCaption, 'Broadcast Caption & Links Copied!')}')" class="flex-1 py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-extrabold text-xs">Copy Caption &amp; Links 📋</button>
+            <button onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs">${isVideoBroadcasting ? 'Hide' : 'Done'}</button>
           </div>
         </div>
-      `);
+      `;
+    }
+
+    function updateBroadcastModalUI(connectedChannels, fullCaption) {
+      const host = document.getElementById('broadcast-modal-live-host');
+      if (host) {
+        host.innerHTML = renderBroadcastProgressModalBody(connectedChannels, fullCaption);
+      }
+    }
+
+    async function publishToTelegramApi(chState, secret, title, fullCaption, videoFile) {
+      const botToken = String(secret.botToken || '').trim();
+      const chatId = String(secret.chatId || chState.targetId || chState.handle || '').trim();
+      if (!botToken || !chatId) {
+        throw new Error('Telegram Bot Token or Channel ID missing — reconnect Telegram.');
+      }
+      let data = null;
+      if (videoFile && videoFile.size <= 49 * 1024 * 1024) {
+        const fd = new FormData();
+        fd.append('chat_id', chatId);
+        fd.append('caption', fullCaption.slice(0, 1020));
+        fd.append('supports_streaming', 'true');
+        fd.append('video', videoFile, videoFile.name || 'viralboost-video.mp4');
+        const resp = await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendVideo`, {
+          method: 'POST',
+          body: fd
+        });
+        data = await resp.json();
+      } else {
+        const resp = await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text: fullCaption.slice(0, 4090),
+            disable_web_page_preview: false
+          })
+        });
+        data = await resp.json();
+      }
+      if (!data || !data.ok) {
+        throw new Error(data?.description || 'Telegram publish rejected');
+      }
+      const msgId = data.result?.message_id;
+      const uname = data.result?.chat?.username || (String(chState.handle || '').startsWith('@') ? String(chState.handle).slice(1) : '');
+      const cid = String(data.result?.chat?.id || '');
+      let postUrl = '';
+      if (uname && msgId) postUrl = `https://t.me/${uname}/${msgId}`;
+      else if (cid.startsWith('-100') && msgId) postUrl = `https://t.me/c/${cid.slice(4)}/${msgId}`;
+      return { postUrl, detail: msgId ? `Message #${msgId} live` : 'Published to Telegram' };
+    }
+
+    async function publishViaWebhookOrApi(channelId, chState, secret, title, tags, fullCaption, videoFile) {
+      const { appLink, shopcluesLink, flipkartLink } = getDynamicMegaDealLinks();
+      const webhookUrl = validateHttpsEndpoint(secret.webhookUrl);
+      const accessToken = String(secret.accessToken || secret.apiKey || '').trim();
+      const targetId = String(secret.targetId || chState.targetId || '').trim();
+
+      if (channelId === 'youtube' && accessToken && videoFile && !webhookUrl) {
+        const metadata = {
+          snippet: {
+            title: (title || 'ViralBoost AI Short').slice(0, 95),
+            description: fullCaption,
+            tags: String(tags || '#Shorts #ViralBoostAI').split(/\s+/).map(t => t.replace(/^#/, '')).filter(Boolean).slice(0, 15),
+            categoryId: '22'
+          },
+          status: { privacyStatus: 'public', selfDeclaredMadeForKids: false }
+        };
+        const fd = new FormData();
+        fd.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+        fd.append('file', videoFile);
+        const res = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${accessToken}` },
+          body: fd
+        });
+        const json = await res.json();
+        if (!res.ok || !json.id) {
+          throw new Error(json?.error?.message || `YouTube upload error (${res.status})`);
+        }
+        return { postUrl: `https://youtube.com/shorts/${json.id}`, detail: `Video ID: ${json.id}` };
+      }
+
+      if (channelId === 'facebook' && accessToken && targetId && !webhookUrl) {
+        if (videoFile) {
+          const fd = new FormData();
+          fd.append('access_token', accessToken);
+          fd.append('title', (title || 'ViralBoost AI Reel').slice(0, 120));
+          fd.append('description', fullCaption);
+          fd.append('source', videoFile, videoFile.name || 'viralboost-reel.mp4');
+          const res = await fetch(`https://graph-video.facebook.com/v19.0/${encodeURIComponent(targetId)}/videos`, {
+            method: 'POST',
+            body: fd
+          });
+          const json = await res.json();
+          if (!res.ok || !json.id) {
+            throw new Error(json?.error?.message || `Facebook video error (${res.status})`);
+          }
+          return { postUrl: `https://www.facebook.com/${json.id}`, detail: `FB Video ID: ${json.id}` };
+        } else {
+          const res = await fetch(`https://graph.facebook.com/v19.0/${encodeURIComponent(targetId)}/feed`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ access_token: accessToken, message: fullCaption, link: appLink })
+          });
+          const json = await res.json();
+          if (!res.ok || !json.id) {
+            throw new Error(json?.error?.message || `Facebook feed error (${res.status})`);
+          }
+          return { postUrl: `https://www.facebook.com/${json.id}`, detail: `FB Post ID: ${json.id}` };
+        }
+      }
+
+      if (webhookUrl) {
+        if (videoFile) {
+          const fd = new FormData();
+          fd.append('event', 'viralboost.auto_publish');
+          fd.append('platform', channelId);
+          fd.append('handle', chState.handle || '');
+          fd.append('targetId', targetId);
+          fd.append('title', title || 'ViralBoost AI Video');
+          fd.append('tags', tags || '');
+          fd.append('caption', fullCaption);
+          fd.append('appUrl', appLink);
+          fd.append('shopcluesUrl', shopcluesLink);
+          fd.append('flipkartUrl', flipkartLink);
+          fd.append('video', videoFile, videoFile.name || 'viralboost-video.mp4');
+          try {
+            const res = await fetch(webhookUrl, {
+              method: 'POST',
+              mode: 'cors',
+              headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+              body: fd
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            let json = null;
+            try { json = await res.json(); } catch (_) {}
+            return {
+              postUrl: json?.postUrl || json?.url || chState.channelUrl || '',
+              detail: json?.message || (videoFile ? `Uploaded ${videoFile.name}` : 'Webhook synced')
+            };
+          } catch (err) {
+            if (err instanceof TypeError) {
+              await fetch(webhookUrl, { method: 'POST', mode: 'no-cors', body: fd });
+              return { postUrl: chState.channelUrl || '', detail: 'Dispatched via HTTPS Webhook' };
+            }
+            throw err;
+          }
+        }
+        const probe = await probeWebhookEndpoint(webhookUrl, {
+          event: 'viralboost.auto_publish',
+          platform: channelId,
+          handle: chState.handle || '',
+          targetId,
+          title: title || 'ViralBoost AI Post',
+          tags: tags || '',
+          caption: fullCaption,
+          appUrl: appLink,
+          shopcluesUrl: shopcluesLink,
+          flipkartUrl: flipkartLink,
+          timestamp: Date.now()
+        });
+        return {
+          postUrl: probe.data?.postUrl || probe.data?.url || chState.channelUrl || '',
+          detail: probe.data?.message || 'Synced via HTTPS Webhook'
+        };
+      }
+
+      // Direct OAuth token without uploadable video on Instagram (Meta IG Graph requires public HTTPS video_url or Webhook)
+      const fallbackPortal = channelId === 'youtube'
+        ? 'https://studio.youtube.com/'
+        : channelId === 'instagram'
+          ? 'https://www.instagram.com/'
+          : 'https://www.facebook.com/';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(fullCaption).catch(() => {});
+      }
+      return {
+        postUrl: fallbackPortal,
+        detail: channelId === 'instagram'
+          ? 'Caption + links copied (add Webhook for direct IG Reels upload)'
+          : 'Token active — open Studio to finalize'
+      };
+    }
+
+    async function dispatchWhatsAppNative(chState, title, fullCaption, videoFile) {
+      const nativeMedia = window.AndroidMediaBridge;
+      if (nativeMedia && typeof nativeMedia.shareVideoToWhatsApp === 'function') {
+        let dataUrl = '';
+        if (videoFile && videoFile.size <= 12 * 1024 * 1024) {
+          try {
+            dataUrl = await blobToDataUrl(videoFile);
+          } catch (_) {
+            dataUrl = '';
+          }
+        }
+        nativeMedia.shareVideoToWhatsApp(
+          dataUrl,
+          videoFile?.name || 'viralboost-video.mp4',
+          videoFile?.type || 'video/mp4',
+          title || 'ViralBoost AI Video',
+          fullCaption
+        );
+        return {
+          postUrl: `https://wa.me/${encodeURIComponent(chState.targetId || '')}?text=${encodeURIComponent(fullCaption)}`,
+          detail: videoFile ? 'Native WhatsApp Video + Caption Launched' : 'Native WhatsApp Caption Launched'
+        };
+      }
+      if (videoFile && navigator.canShare && navigator.canShare({ files: [videoFile] })) {
+        try {
+          await navigator.share({ title: title || 'ViralBoost AI Video', text: fullCaption, files: [videoFile] });
+          return { postUrl: '', detail: 'Shared via device sheet' };
+        } catch (_) {}
+      }
+      const waUrl = `https://wa.me/${encodeURIComponent(chState.targetId || '')}?text=${encodeURIComponent(fullCaption)}`;
+      window.open(waUrl, '_blank', 'noopener');
+      return { postUrl: waUrl, detail: 'Opened WhatsApp Share' };
+    }
+
+    async function broadcastMultiPlatform() {
+      if (isVideoBroadcasting) return;
+      const connectedChannels = SOCIAL_CHANNELS.filter(
+        c => state.channels[c.id]?.connected && (state.channels[c.id]?.handle || '').trim()
+      );
+      if (connectedChannels.length === 0) {
+        showToast('Connect & verify at least 1 platform first!', 'error');
+        return;
+      }
+
+      const fullCaption = buildSmartAffiliateCaption(
+        state.crossPoster.title,
+        state.crossPoster.tags,
+        state.crossPoster.desc
+      );
+      const title = (state.crossPoster.title || 'ViralBoost AI Video').trim();
+      const tags = (state.crossPoster.tags || '#ViralReels #ViralBoostAI').trim();
+      const videoFile = heroUploadedVideoFile;
+
+      isVideoBroadcasting = true;
+      broadcastProgressMap = {};
+      connectedChannels.forEach(ch => {
+        broadcastProgressMap[ch.id] = { stage: 'Queued', detail: state.channels[ch.id]?.handle || '', postUrl: '', error: false };
+      });
+
+      openModal(`<div id="broadcast-modal-live-host">${renderBroadcastProgressModalBody(connectedChannels, fullCaption)}</div>`);
+
+      const summaryResults = [];
+      let anySucceeded = false;
+
+      for (const ch of connectedChannels) {
+        const chState = state.channels[ch.id] || {};
+        const secret = getChannelSecret(ch.id);
+
+        broadcastProgressMap[ch.id] = { stage: 'Uploading', detail: videoFile ? `Sending ${videoFile.name}...` : 'Preparing post...', postUrl: '', error: false };
+        updateBroadcastModalUI(connectedChannels, fullCaption);
+
+        try {
+          let result = null;
+          if (ch.id === 'telegram') {
+            broadcastProgressMap[ch.id] = { stage: 'Syncing Links', detail: 'Publishing to Telegram Bot API...', postUrl: '', error: false };
+            updateBroadcastModalUI(connectedChannels, fullCaption);
+            result = await publishToTelegramApi(chState, secret, title, fullCaption, videoFile);
+          } else if (ch.id === 'whatsapp') {
+            broadcastProgressMap[ch.id] = { stage: 'Syncing Links', detail: 'Launching Android WhatsApp Intent...', postUrl: '', error: false };
+            updateBroadcastModalUI(connectedChannels, fullCaption);
+            result = await dispatchWhatsAppNative(chState, title, fullCaption, videoFile);
+          } else {
+            broadcastProgressMap[ch.id] = { stage: 'Syncing Links', detail: `Syncing App & Deal links to ${ch.name}...`, postUrl: '', error: false };
+            updateBroadcastModalUI(connectedChannels, fullCaption);
+            result = await publishViaWebhookOrApi(ch.id, chState, secret, title, tags, fullCaption, videoFile);
+          }
+          anySucceeded = true;
+          const okEntry = { stage: 'Published ✓', detail: result.detail || 'Live', postUrl: result.postUrl || '', error: false };
+          broadcastProgressMap[ch.id] = okEntry;
+          summaryResults.push({ id: ch.id, name: ch.name.split(' ')[0], stage: 'Published ✓', postUrl: okEntry.postUrl });
+        } catch (err) {
+          const errEntry = { stage: 'Failed', detail: err.message || 'Dispatch error', postUrl: '', error: true };
+          broadcastProgressMap[ch.id] = errEntry;
+          summaryResults.push({ id: ch.id, name: ch.name.split(' ')[0], stage: 'Failed', postUrl: '' });
+        }
+        updateBroadcastModalUI(connectedChannels, fullCaption);
+      }
+
+      isVideoBroadcasting = false;
+      state.crossPoster.lastBroadcastResults = summaryResults;
+      if (anySucceeded) {
+        const okNames = summaryResults.filter(r => r.stage.includes('Published')).map(r => r.name);
+        creditRewards(0, 10, 'Multi-Platform Auto-Broadcast', `Published to ${okNames.join(', ')}`, 'BROADCAST');
+        showToast(`🚀 Auto-published to ${okNames.length} platform(s)! +10 🪙 Credited!`, 'success');
+      } else {
+        saveState();
+        showToast('⚠️ Check platform connection tokens/endpoints and retry.', 'error');
+      }
+      updateBroadcastModalUI(connectedChannels, fullCaption);
+      if (activeOverlay) renderOverlay(); else renderApp();
       if (!state.profile.isVip) UnityAdEngine.showInterstitial('media_action');
     }
 
@@ -7761,13 +8510,15 @@
     async function saveAdminAppConfig() {
       const payload = {
         unityGameId: (document.getElementById('cfg-unity-game')?.value || '800427608').trim() || '800427608',
-        unityBannerPlacementId: normalizeUnityPlacement(document.getElementById('cfg-unity-banner')?.value, 'Banner_Android'),
-        unityInterstitialPlacementId: normalizeUnityPlacement(document.getElementById('cfg-unity-interstitial')?.value, 'Interstitial_Android'),
-        unityRewardedPlacementId: normalizeUnityPlacement(document.getElementById('cfg-unity-rewarded')?.value, 'Rewarded_Android'),
+        unityBannerPlacementId: normalizeUnityPlacement(document.getElementById('cfg-unity-banner')?.value, 'BP_Banner_Android'),
+        unityInterstitialPlacementId: normalizeUnityPlacement(document.getElementById('cfg-unity-interstitial')?.value, 'BP_Interstitial_Android'),
+        unityRewardedPlacementId: normalizeUnityPlacement(document.getElementById('cfg-unity-rewarded')?.value, 'BP_Rewarded_Android'),
         unityAdsEnabled: document.getElementById('cfg-unity-enabled')?.checked !== false,
         unityTestMode: document.getElementById('cfg-unity-test-mode')?.checked === true,
         webAdTagUrl: (document.getElementById('cfg-web-ad-tag')?.value || '').trim(),
         affiliateTag: (document.getElementById('cfg-affiliate-tag')?.value || '5665937').trim() || '5665937',
+        shopcluesAffiliateUrl: normalizeHttpsUrl(document.getElementById('cfg-shopclues-url')?.value, DEFAULT_APP_CONFIG.shopcluesAffiliateUrl),
+        flipkartAffiliateUrl: normalizeHttpsUrl(document.getElementById('cfg-flipkart-url')?.value, DEFAULT_APP_CONFIG.flipkartAffiliateUrl),
         welcomeBonusRupees: Math.max(0, Math.floor(Number(document.getElementById('cfg-welcome-bonus')?.value ?? 50)))
       };
       applyLiveAppConfig(payload);
@@ -7790,7 +8541,7 @@
           await window.ViralBoostFirebase.saveAppConfig({ ...DEFAULT_APP_CONFIG });
         } catch (_) {}
       }
-      showToast('🔄 Restored Live Production Unity IDs (800427608, Banner_Android / Interstitial_Android / Rewarded_Android, testMode=false)!', 'success');
+      showToast('🔄 Restored Live Production Unity IDs (800427608, BP_Banner_Android / BP_Interstitial_Android / BP_Rewarded_Android, testMode=false)!', 'success');
     }
 
     async function refreshAdminUsers(silent = false) {

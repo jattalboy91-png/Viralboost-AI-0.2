@@ -1854,7 +1854,7 @@ private fun DiamondWalletInterstitialAdModal(
                             ) {
                                 Text(
                                     text = if (isUnity) {
-                                        "Unity Ads [800427608] • ${decision.unitOrPlacementId.ifBlank { "Interstitial_Android" }}"
+                                        "Unity Ads [800427608] • ${decision.unitOrPlacementId.ifBlank { "BP_Interstitial_Android" }}"
                                     } else {
                                         "Unity Interstitial Ad"
                                     },
@@ -2084,7 +2084,7 @@ private fun DiamondWalletRewardedAdModal(
                         ) {
                             Text(
                                 text = if (isUnity) {
-                                    "Unity Ads [800427608] • ${decision.unitOrPlacementId.ifBlank { "Rewarded_Android" }}"
+                                    "Unity Ads [800427608] • ${decision.unitOrPlacementId.ifBlank { "BP_Rewarded_Android" }}"
                                 } else {
                                     "Unity Rewarded Video Ad"
                                 },

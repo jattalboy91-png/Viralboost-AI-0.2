@@ -12,18 +12,21 @@ class AdMediationUnitTest {
 
     @Test
     fun verifyPureUnityAdsCredentialsAndLiveConfig() {
-        // 1. Verify exact Unity Ads Live Production standalone credentials
+        // 1. Verify exact Unity Ads Live Production credentials (BP_* placements)
         assertEquals("800427608", MonetizationConstants.UNITY_GAME_ID)
-        assertEquals("Banner_Android", MonetizationConstants.UNITY_BANNER_PLACEMENT_ID)
-        assertEquals("Interstitial_Android", MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID)
-        assertEquals("Rewarded_Android", MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID)
+        assertEquals("BP_Banner_Android", MonetizationConstants.UNITY_BANNER_PLACEMENT_ID)
+        assertEquals("BP_Interstitial_Android", MonetizationConstants.UNITY_INTERSTITIAL_PLACEMENT_ID)
+        assertEquals("BP_Rewarded_Android", MonetizationConstants.UNITY_REWARDED_PLACEMENT_ID)
         assertEquals(false, MonetizationConstants.UNITY_TEST_MODE)
         assertTrue(MonetizationConstants.UNITY_ADS_ENABLED)
 
-        // 1b. Verify header-bidding BP_* placements auto-migrate to standalone placements
-        assertEquals("Banner_Android", AdManager.normalizeStandalonePlacement("BP_Banner_Android", AdFormat.BANNER))
-        assertEquals("Interstitial_Android", AdManager.normalizeStandalonePlacement("BP_Interstitial_Android", AdFormat.INTERSTITIAL))
-        assertEquals("Rewarded_Android", AdManager.normalizeStandalonePlacement("BP_Rewarded_Android", AdFormat.REWARDED))
+        // 1b. Verify blank placements default to BP_* primary placements while explicit Waterfall IDs are preserved
+        assertEquals("BP_Banner_Android", AdManager.normalizeStandalonePlacement("", AdFormat.BANNER))
+        assertEquals("BP_Interstitial_Android", AdManager.normalizeStandalonePlacement(null, AdFormat.INTERSTITIAL))
+        assertEquals("BP_Rewarded_Android", AdManager.normalizeStandalonePlacement("   ", AdFormat.REWARDED))
+        assertEquals("Banner_Android", AdManager.normalizeStandalonePlacement("Banner_Android", AdFormat.BANNER))
+        assertEquals("Interstitial_Android", AdManager.normalizeStandalonePlacement("Interstitial_Android", AdFormat.INTERSTITIAL))
+        assertEquals("Rewarded_Android", AdManager.normalizeStandalonePlacement("Rewarded_Android", AdFormat.REWARDED))
 
         // 2. Reset telemetry counters and verify Unity Ads is exclusively active
         AdManager.resetMediationCounters()
@@ -34,17 +37,17 @@ class AdMediationUnitTest {
         val bannerDecision = AdManager.selectNextMediatedAd(AdFormat.BANNER)
         assertEquals(AdNetwork.UNITY_ADS, bannerDecision.network)
         assertEquals("800427608", bannerDecision.unityGameId)
-        assertEquals("Banner_Android", bannerDecision.unitOrPlacementId)
+        assertEquals("BP_Banner_Android", bannerDecision.unitOrPlacementId)
 
         val interstitialDecision = AdManager.selectNextMediatedAd(AdFormat.INTERSTITIAL)
         assertEquals(AdNetwork.UNITY_ADS, interstitialDecision.network)
         assertEquals("800427608", interstitialDecision.unityGameId)
-        assertEquals("Interstitial_Android", interstitialDecision.unitOrPlacementId)
+        assertEquals("BP_Interstitial_Android", interstitialDecision.unitOrPlacementId)
 
         val rewardedDecision = AdManager.selectNextMediatedAd(AdFormat.REWARDED)
         assertEquals(AdNetwork.UNITY_ADS, rewardedDecision.network)
         assertEquals("800427608", rewardedDecision.unityGameId)
-        assertEquals("Rewarded_Android", rewardedDecision.unitOrPlacementId)
+        assertEquals("BP_Rewarded_Android", rewardedDecision.unitOrPlacementId)
 
         // 4. Pausing Unity Ads updates live state cleanly and restoring resumes active state
         AdManager.setUnityAdsEnabled(false)
@@ -59,9 +62,9 @@ class AdMediationUnitTest {
     fun verifyDynamicRoomDbUnityConfigSyncAndFallback() {
         val defaultConfig = com.example.data.local.AppConfig()
         assertEquals("800427608", defaultConfig.unityGameId)
-        assertEquals("Banner_Android", defaultConfig.unityBannerPlacementId)
-        assertEquals("Interstitial_Android", defaultConfig.unityInterstitialPlacementId)
-        assertEquals("Rewarded_Android", defaultConfig.unityRewardedPlacementId)
+        assertEquals("BP_Banner_Android", defaultConfig.unityBannerPlacementId)
+        assertEquals("BP_Interstitial_Android", defaultConfig.unityInterstitialPlacementId)
+        assertEquals("BP_Rewarded_Android", defaultConfig.unityRewardedPlacementId)
         assertEquals(false, defaultConfig.unityTestMode)
         assertTrue(defaultConfig.unityAdsEnabled)
 
@@ -166,7 +169,60 @@ class AdMediationUnitTest {
         assertTrue(streakShareText.contains("CreatorPro"))
         assertTrue(streakShareText.contains("Next Milestone: Day 14 (+20 💎 Bonus)"))
     }
+
+    @Test
+    fun verifyNonRetryablePlacementErrorGuardAndConfigReset() {
+        val defaultConfig = com.example.data.local.AppConfig()
+        AdManager.syncCredentialsFromConfig(defaultConfig, null)
+
+        // Verify header bidding & unconfigured placement error detection
+        assertTrue(AdManager.isHeaderBiddingPlacementId("BP_Banner_Android"))
+        assertTrue(AdManager.isHeaderBiddingPlacementId("BP_Interstitial_Android"))
+        assertTrue(AdManager.isHeaderBiddingPlacementId("BP_Rewarded_Android"))
+        assertEquals(false, AdManager.isHeaderBiddingPlacementId("Waterfall_Rewarded_Android"))
+        assertEquals(false, AdManager.canInvokeStandaloneLoad("BP_Rewarded_Android", null, null))
+        assertTrue(AdManager.canInvokeStandaloneLoad("BP_Rewarded_Android", "markup_payload", "obj_123"))
+        assertTrue(AdManager.canInvokeStandaloneLoad("Waterfall_Rewarded_Android", null, null))
+
+        assertTrue(
+            AdManager.isNonRetryablePlacementMessage(
+                "Header bidding load invocation failed: adMarkup is missing; objectId is missing"
+            )
+        )
+        assertTrue(
+            AdManager.isNonRetryableLoadError(
+                com.unity3d.ads.UnityAds.UnityAdsLoadError.INVALID_ARGUMENT,
+                "Load invocation failed: No placement configured for id: Interstitial_Android"
+            )
+        )
+        assertEquals(
+            false,
+            AdManager.isNonRetryableLoadError(
+                com.unity3d.ads.UnityAds.UnityAdsLoadError.NO_FILL,
+                "No fill"
+            )
+        )
+
+        // Marking a placement unavailable halts retries for that format
+        AdManager.markPlacementUnavailable(AdFormat.INTERSTITIAL, "No placement configured")
+        AdManager.markPlacementUnavailable(AdFormat.REWARDED, "No placement configured")
+        AdManager.markPlacementUnavailable(AdFormat.BANNER, "No placement configured")
+        assertTrue(AdManager.isPlacementUnavailable(AdFormat.INTERSTITIAL))
+        assertTrue(AdManager.isPlacementUnavailable(AdFormat.REWARDED))
+        assertTrue(AdManager.isPlacementUnavailable(AdFormat.BANNER))
+
+        // Updating placement IDs in config clears the unavailable guard for that format
+        val updatedConfig = defaultConfig.copy(
+            unityBannerPlacementId = "Waterfall_Banner_Android",
+            unityInterstitialPlacementId = "Waterfall_Interstitial_Android",
+            unityRewardedPlacementId = "Waterfall_Rewarded_Android"
+        )
+        AdManager.syncCredentialsFromConfig(updatedConfig, null)
+        assertEquals(false, AdManager.isPlacementUnavailable(AdFormat.INTERSTITIAL))
+        assertEquals(false, AdManager.isPlacementUnavailable(AdFormat.REWARDED))
+        assertEquals(false, AdManager.isPlacementUnavailable(AdFormat.BANNER))
+
+        // Restore defaults
+        AdManager.syncCredentialsFromConfig(defaultConfig, null)
+    }
 }
-
-
-

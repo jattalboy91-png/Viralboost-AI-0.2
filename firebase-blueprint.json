@@ -100,9 +100,9 @@
       "type": "object",
       "properties": {
         "unityGameId": { "type": "string", "description": "Primary Unity Ads Game ID (e.g. 800427608)" },
-        "unityBannerPlacementId": { "type": "string", "description": "Unity Banner Placement ID (e.g. Banner_Android)" },
-        "unityInterstitialPlacementId": { "type": "string", "description": "Unity Interstitial Placement ID (e.g. Interstitial_Android)" },
-        "unityRewardedPlacementId": { "type": "string", "description": "Unity Rewarded Placement ID (e.g. Rewarded_Android)" },
+        "unityBannerPlacementId": { "type": "string", "description": "Unity Banner Placement ID (e.g. BP_Banner_Android)" },
+        "unityInterstitialPlacementId": { "type": "string", "description": "Unity Interstitial Placement ID (e.g. BP_Interstitial_Android)" },
+        "unityRewardedPlacementId": { "type": "string", "description": "Unity Rewarded Placement ID (e.g. BP_Rewarded_Android)" },
         "unityTestMode": { "type": "boolean", "description": "Unity Ads testMode flag (false for Live Production)" },
         "unityAdsEnabled": { "type": "boolean", "description": "Enable/pause live Unity Ads serving" },
         "webAdTagUrl": { "type": "string", "description": "Optional external Web Ad Script or VAST/Banner Tag URL" },
