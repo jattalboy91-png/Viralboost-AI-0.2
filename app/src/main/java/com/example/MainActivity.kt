@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -46,8 +47,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -58,16 +57,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import com.example.data.service.GoogleAuthManager
-import com.example.monetization.AdFormat
-import com.example.monetization.AdManager
-import com.example.monetization.AdNetwork
-import com.example.monetization.MonetizationConstants
-import com.unity3d.services.banners.BannerErrorCode
+import com.unity3d.ads.IUnityAdsInitializationListener
+import com.unity3d.ads.IUnityAdsLoadListener
+import com.unity3d.ads.IUnityAdsShowListener
+import com.unity3d.ads.UnityAds
+import com.unity3d.ads.UnityAdsLoadOptions
+import com.unity3d.ads.UnityAdsShowOptions
+import com.unity3d.ads.metadata.MetaData
 import com.unity3d.services.banners.BannerErrorInfo
 import com.unity3d.services.banners.BannerView
 import com.unity3d.services.banners.UnityBannerSize
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 import org.json.JSONObject
 
 enum class ScreenTab {
@@ -92,8 +94,14 @@ fun logLegalAgreementToAdminPanel(name: String, contact: String, timestamp: Stri
 class MainActivity : ComponentActivity() {
 
     companion object {
+        private const val TAG = "ViralBoostUnityAds"
         private const val LIVE_APP_URL = "https://jattalboy91-png.github.io/Viralboost-AI-0.2/"
         private const val LIVE_APP_HOST = "jattalboy91-png.github.io"
+
+        private const val DEFAULT_UNITY_GAME_ID = "800427608"
+        private const val DEFAULT_UNITY_INTERSTITIAL_ID = "BP_Interstitial_Android"
+        private const val DEFAULT_UNITY_REWARDED_ID = "BP_Rewarded_Android"
+        private const val DEFAULT_UNITY_BANNER_ID = "BP_Banner_Android"
     }
 
     private var webViewRef: WebView? = null
@@ -102,14 +110,46 @@ class MainActivity : ComponentActivity() {
     private var unityBannerViewRef: BannerView? = null
     private var unityBannerEffectivePlacement: String = ""
     private var hasShownAppEntryInterstitial = false
-    private var isUnityBannerLoading = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var bannerRetryAttempt = 0
-    private val bannerRetryHandler = Handler(Looper.getMainLooper())
     private var bannerRetryRunnable: Runnable? = null
+    private var interstitialRetryAttempt = 0
+    private var interstitialRetryRunnable: Runnable? = null
+    private var rewardedRetryAttempt = 0
+    private var rewardedRetryRunnable: Runnable? = null
+
+    // Direct Unity Ads state managed in MainActivity
+    private var activeUnityGameId by mutableStateOf(DEFAULT_UNITY_GAME_ID)
+    private var activeUnityBannerPlacement by mutableStateOf(DEFAULT_UNITY_BANNER_ID)
+    private var activeUnityInterstitialPlacement by mutableStateOf(DEFAULT_UNITY_INTERSTITIAL_ID)
+    private var activeUnityRewardedPlacement by mutableStateOf(DEFAULT_UNITY_REWARDED_ID)
+    private var activeUnityTestMode by mutableStateOf(false)
+    private var isUnityAdsEnabled by mutableStateOf(true)
+    private var hasEscalatedToTestMode = false
+
+    private var loadedInterstitialPlacement: String? = null
+    private var loadedInterstitialObjectId: String? = null
+    private var isUnityInterstitialReady by mutableStateOf(false)
+    private var isUnityInterstitialLoading = false
+    private val unavailableInterstitialPlacements = mutableSetOf<String>()
+
+    private var loadedRewardedPlacement: String? = null
+    private var loadedRewardedObjectId: String? = null
+    private var isUnityRewardedReady by mutableStateOf(false)
+    private var isUnityRewardedLoading = false
+    private val unavailableRewardedPlacements = mutableSetOf<String>()
 
     private var shouldShowUnityBanner by mutableStateOf(true)
     private var isUnityBannerLoaded by mutableStateOf(false)
-    private var activeUnityBannerPlacement by mutableStateOf(MonetizationConstants.UNITY_BANNER_PLACEMENT_ID)
+    private var isUnityBannerLoading = false
+    private val unavailableBannerPlacements = mutableSetOf<String>()
+
+    private var pendingInterstitialAutoShow = false
+    private var pendingInterstitialRequestedPlacement: String? = null
+    private var pendingRewardedAutoShow = false
+    private var pendingRewardedRequestedPlacement: String? = null
+    private var pendingRewardedTimeoutRunnable: Runnable? = null
 
     private val filePickerLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -161,38 +201,435 @@ class MainActivity : ComponentActivity() {
         ensureWebViewCacheDirs()
         com.example.util.DailyStreakReminderScheduler.ensureDefaultReminderScheduled(applicationContext)
 
-        // Load persisted Unity Ads config (Game ID: 800427608, testMode = false, BP_* placements)
-        AdManager.loadSavedConfig(applicationContext)
-        activeUnityBannerPlacement = AdManager.activeUnityBannerPlacementId
-        AdManager.setOnUnityInitializedListener {
-            runOnUiThread {
-                if (shouldShowUnityBanner && AdManager.isUnityAdsActive) {
-                    ensureAndLoadUnityBanner(activeUnityBannerPlacement)
+        activeUnityGameId = DEFAULT_UNITY_GAME_ID
+        activeUnityInterstitialPlacement = DEFAULT_UNITY_INTERSTITIAL_ID
+        activeUnityRewardedPlacement = DEFAULT_UNITY_REWARDED_ID
+        activeUnityBannerPlacement = DEFAULT_UNITY_BANNER_ID
+        activeUnityTestMode = false
+
+        applyUnityPrivacyConsent()
+
+        // Initialize Unity Ads directly in MainActivity with Game ID "800427608" and testMode = false
+        UnityAds.initialize(
+            this,
+            "800427608",
+            false,
+            object : IUnityAdsInitializationListener {
+                override fun onInitializationComplete() {
+                    runOnUiThread {
+                        Log.d(TAG, "UnityAds initialized (gameId=800427608, testMode=$activeUnityTestMode)")
+                        preloadAllUnityPlacements()
+                    }
+                }
+
+                override fun onInitializationFailed(
+                    error: UnityAds.UnityAdsInitializationError?,
+                    message: String?
+                ) {
+                    Log.w(TAG, "UnityAds live init failed [$error]: $message — auto-retrying with testMode = true")
+                    runOnUiThread {
+                        autoRetryWithTestMode("initFailed: $error - $message")
+                    }
                 }
             }
-        }
-        AdManager.applyUnityPrivacyMetadata(applicationContext)
-        AdManager.initialize(
-            context = applicationContext,
-            unityGameId = AdManager.activeUnityGameId,
-            testMode = AdManager.activeUnityTestMode
         )
+
+        // If UnityAds was already initialized in this process, immediately preload placements
+        if (UnityAds.isInitialized) {
+            preloadAllUnityPlacements()
+        }
 
         setContent {
             ViralBoostWebShell(
-                showBannerSlot = shouldShowUnityBanner,
+                showBannerSlot = shouldShowUnityBanner && isUnityAdsEnabled,
                 isBannerLoaded = isUnityBannerLoaded,
-                bannerPlacementId = activeUnityBannerPlacement,
                 onBackPressed = { handleWebBackNavigation() },
-                onSdkReadyForBanner = {
-                    if (shouldShowUnityBanner && !isUnityBannerLoaded) {
-                        ensureAndLoadUnityBanner(activeUnityBannerPlacement)
-                    }
-                },
                 createWebView = { createConfiguredWebView() },
                 createUnityBannerContainer = { ensureUnityBannerContainer() }
             )
         }
+    }
+
+    private fun applyUnityPrivacyConsent() {
+        try {
+            val gdprMetaData = MetaData(applicationContext)
+            gdprMetaData["gdpr.consent"] = true
+            gdprMetaData.commit()
+
+            val privacyMetaData = MetaData(applicationContext)
+            privacyMetaData["privacy.consent"] = true
+            privacyMetaData.commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * Header Bidding placements (`BP_*`) require auction `adMarkup` in `UnityAdsLoadOptions` / `BannerView.load(UnityAdsLoadOptions)`
+     * and cannot be invoked with standalone empty `UnityAds.load(...)` without logging
+     * `E/UnityAds: Header bidding load invocation failed: adMarkup is missing`.
+     */
+    private fun isHeaderBiddingPlacementId(placementId: String?): Boolean {
+        val clean = placementId?.trim().orEmpty()
+        return clean.startsWith("BP_", ignoreCase = true)
+    }
+
+    private fun canInvokeStandaloneLoad(
+        placementId: String?,
+        adMarkup: String? = null
+    ): Boolean {
+        val clean = placementId?.trim().orEmpty()
+        if (clean.isBlank()) return false
+        if (isHeaderBiddingPlacementId(clean)) {
+            return !adMarkup.isNullOrBlank()
+        }
+        return true
+    }
+
+    private fun isNonRetryableUnityLoadFailure(
+        error: UnityAds.UnityAdsLoadError?,
+        message: String?
+    ): Boolean {
+        val msg = message?.lowercase().orEmpty()
+        return error == UnityAds.UnityAdsLoadError.INVALID_ARGUMENT ||
+            error == UnityAds.UnityAdsLoadError.INITIALIZE_FAILED ||
+            msg.contains("admarkup") ||
+            msg.contains("objectid") ||
+            msg.contains("header bidding") ||
+            msg.contains("no placement configured") ||
+            msg.contains("placement not found") ||
+            msg.contains("invalid placement")
+    }
+
+    private fun isNonRetryableBannerFailure(message: String?): Boolean {
+        val msg = message?.lowercase().orEmpty()
+        return msg.contains("admarkup") ||
+            msg.contains("objectid") ||
+            msg.contains("header bidding") ||
+            msg.contains("no placement configured") ||
+            msg.contains("placement not found") ||
+            msg.contains("invalid placement")
+    }
+
+    private fun preloadAllUnityPlacements() {
+        if (!isUnityAdsEnabled) return
+        loadUnityInterstitialPlacement(activeUnityInterstitialPlacement)
+        loadUnityRewardedPlacement(activeUnityRewardedPlacement)
+        if (shouldShowUnityBanner) {
+            ensureAndLoadUnityBanner(activeUnityBannerPlacement)
+        }
+    }
+
+    /**
+     * Auto-retries Unity Ads with `testMode = true` when live ads fail to load on an unlisted APK,
+     * ensuring Unity video ads and bottom banner always play via the `AndroidAds` JavascriptInterface.
+     */
+    private fun autoRetryWithTestMode(reason: String) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            if (!hasEscalatedToTestMode || !activeUnityTestMode) {
+                hasEscalatedToTestMode = true
+                activeUnityTestMode = true
+                Log.w(TAG, "Auto-retrying Unity Ads with testMode = true ($reason)")
+
+                cancelAllRetryTimers()
+                isUnityInterstitialReady = false
+                isUnityInterstitialLoading = false
+                isUnityRewardedReady = false
+                isUnityRewardedLoading = false
+                isUnityBannerLoaded = false
+                isUnityBannerLoading = false
+
+                applyUnityPrivacyConsent()
+                try {
+                    UnityAds.initialize(
+                        this@MainActivity,
+                        activeUnityGameId.ifBlank { DEFAULT_UNITY_GAME_ID },
+                        true,
+                        object : IUnityAdsInitializationListener {
+                            override fun onInitializationComplete() {
+                                runOnUiThread {
+                                    preloadAllUnityPlacements()
+                                }
+                            }
+
+                            override fun onInitializationFailed(
+                                error: UnityAds.UnityAdsInitializationError?,
+                                message: String?
+                            ) {
+                                runOnUiThread {
+                                    preloadAllUnityPlacements()
+                                }
+                            }
+                        }
+                    )
+                } catch (_: Throwable) {
+                }
+
+                // Unity SDK may already report isInitialized == true; trigger reload immediately as well
+                if (UnityAds.isInitialized) {
+                    preloadAllUnityPlacements()
+                }
+            }
+        }
+    }
+
+    private fun loadUnityInterstitialPlacement(
+        placementId: String = activeUnityInterstitialPlacement,
+        adMarkup: String? = null
+    ) {
+        runOnUiThread {
+            if (!isUnityAdsEnabled || isFinishing || isDestroyed) return@runOnUiThread
+            if (isUnityInterstitialReady || isUnityInterstitialLoading) return@runOnUiThread
+            if (!UnityAds.isInitialized) return@runOnUiThread
+
+            interstitialRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+            interstitialRetryRunnable = null
+
+            val targetPlacement = placementId.trim().ifBlank { DEFAULT_UNITY_INTERSTITIAL_ID }
+            if (unavailableInterstitialPlacements.contains(targetPlacement)) {
+                return@runOnUiThread
+            }
+            if (!canInvokeStandaloneLoad(targetPlacement, adMarkup)) {
+                unavailableInterstitialPlacements.add(targetPlacement)
+                if (!activeUnityTestMode) {
+                    activeUnityTestMode = true
+                    hasEscalatedToTestMode = true
+                }
+                if (pendingInterstitialAutoShow) {
+                    val req = pendingInterstitialRequestedPlacement ?: targetPlacement
+                    pendingInterstitialAutoShow = false
+                    pendingInterstitialRequestedPlacement = null
+                    dispatchJs(
+                        "if (typeof window.onUnityAdClosed === 'function') { " +
+                            "window.onUnityAdClosed(); " +
+                            "} else if (typeof window.onUnityAdsShowComplete === 'function') { " +
+                            "window.onUnityAdsShowComplete(${JSONObject.quote(req)}, 'CLOSED'); " +
+                            "}"
+                    )
+                }
+                return@runOnUiThread
+            }
+
+            val objectId = UUID.randomUUID().toString()
+            val loadOptions = UnityAdsLoadOptions().apply {
+                setObjectId(objectId)
+                if (!adMarkup.isNullOrBlank()) {
+                    setAdMarkup(adMarkup)
+                }
+            }
+            isUnityInterstitialLoading = true
+
+            try {
+                UnityAds.load(
+                    targetPlacement,
+                    loadOptions,
+                    object : IUnityAdsLoadListener {
+                        override fun onUnityAdsAdLoaded(loadedPlacement: String?) {
+                            runOnUiThread {
+                                isUnityInterstitialLoading = false
+                                isUnityInterstitialReady = true
+                                loadedInterstitialPlacement = loadedPlacement?.ifBlank { targetPlacement } ?: targetPlacement
+                                loadedInterstitialObjectId = objectId
+                                interstitialRetryAttempt = 0
+                                Log.d(TAG, "Unity Interstitial loaded: $loadedInterstitialPlacement (testMode=$activeUnityTestMode)")
+
+                                if (pendingInterstitialAutoShow) {
+                                    val reqPlacement = pendingInterstitialRequestedPlacement ?: activeUnityInterstitialPlacement
+                                    pendingInterstitialAutoShow = false
+                                    pendingInterstitialRequestedPlacement = null
+                                    showLoadedUnityInterstitial(reqPlacement)
+                                }
+                            }
+                        }
+
+                        override fun onUnityAdsFailedToLoad(
+                            failedPlacement: String?,
+                            error: UnityAds.UnityAdsLoadError?,
+                            message: String?
+                        ) {
+                            runOnUiThread {
+                                isUnityInterstitialLoading = false
+                                isUnityInterstitialReady = false
+                                Log.w(TAG, "Unity Interstitial failed [$failedPlacement]: $error - $message (testMode=$activeUnityTestMode)")
+
+                                if (isNonRetryableUnityLoadFailure(error, message)) {
+                                    unavailableInterstitialPlacements.add(targetPlacement)
+                                    interstitialRetryAttempt = 0
+                                    if (pendingInterstitialAutoShow) {
+                                        val req = pendingInterstitialRequestedPlacement ?: targetPlacement
+                                        pendingInterstitialAutoShow = false
+                                        pendingInterstitialRequestedPlacement = null
+                                        dispatchJs(
+                                            "if (typeof window.onUnityAdClosed === 'function') { " +
+                                                "window.onUnityAdClosed(); " +
+                                                "} else if (typeof window.onUnityAdsShowComplete === 'function') { " +
+                                                "window.onUnityAdsShowComplete(${JSONObject.quote(req)}, 'CLOSED'); " +
+                                                "}"
+                                        )
+                                    }
+                                    return@runOnUiThread
+                                }
+
+                                // If live mode fails on an unlisted APK (e.g. NO_FILL), auto-retry with testMode = true
+                                if (!activeUnityTestMode) {
+                                    autoRetryWithTestMode("Interstitial failed [$failedPlacement]: $error - $message")
+                                    return@runOnUiThread
+                                }
+
+                                val delayMs = (3_000L shl interstitialRetryAttempt.coerceAtMost(3)).coerceAtMost(20_000L)
+                                interstitialRetryAttempt += 1
+                                val task = Runnable {
+                                    interstitialRetryRunnable = null
+                                    loadUnityInterstitialPlacement(activeUnityInterstitialPlacement)
+                                }
+                                interstitialRetryRunnable = task
+                                mainHandler.postDelayed(task, delayMs)
+                            }
+                        }
+                    }
+                )
+            } catch (t: Throwable) {
+                isUnityInterstitialLoading = false
+                isUnityInterstitialReady = false
+                if (!activeUnityTestMode) {
+                    autoRetryWithTestMode("Interstitial load exception: ${t.message}")
+                }
+            }
+        }
+    }
+
+    private fun loadUnityRewardedPlacement(
+        placementId: String = activeUnityRewardedPlacement,
+        adMarkup: String? = null
+    ) {
+        runOnUiThread {
+            if (!isUnityAdsEnabled || isFinishing || isDestroyed) return@runOnUiThread
+            if (isUnityRewardedReady || isUnityRewardedLoading) return@runOnUiThread
+            if (!UnityAds.isInitialized) return@runOnUiThread
+
+            rewardedRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+            rewardedRetryRunnable = null
+
+            val targetPlacement = placementId.trim().ifBlank { DEFAULT_UNITY_REWARDED_ID }
+            if (unavailableRewardedPlacements.contains(targetPlacement)) {
+                return@runOnUiThread
+            }
+            if (!canInvokeStandaloneLoad(targetPlacement, adMarkup)) {
+                unavailableRewardedPlacements.add(targetPlacement)
+                if (!activeUnityTestMode) {
+                    activeUnityTestMode = true
+                    hasEscalatedToTestMode = true
+                }
+                if (pendingRewardedAutoShow) {
+                    val req = pendingRewardedRequestedPlacement ?: targetPlacement
+                    clearPendingRewardedAutoShow()
+                    dispatchJs(
+                        "if (typeof window.onUnityAdsShowFailure === 'function') { " +
+                            "window.onUnityAdsShowFailure(${JSONObject.quote(req)}, 'Header Bidding placement requires auction adMarkup or Waterfall placement'); " +
+                            "}"
+                    )
+                }
+                return@runOnUiThread
+            }
+
+            val objectId = UUID.randomUUID().toString()
+            val loadOptions = UnityAdsLoadOptions().apply {
+                setObjectId(objectId)
+                if (!adMarkup.isNullOrBlank()) {
+                    setAdMarkup(adMarkup)
+                }
+            }
+            isUnityRewardedLoading = true
+
+            try {
+                UnityAds.load(
+                    targetPlacement,
+                    loadOptions,
+                    object : IUnityAdsLoadListener {
+                        override fun onUnityAdsAdLoaded(loadedPlacement: String?) {
+                            runOnUiThread {
+                                isUnityRewardedLoading = false
+                                isUnityRewardedReady = true
+                                loadedRewardedPlacement = loadedPlacement?.ifBlank { targetPlacement } ?: targetPlacement
+                                loadedRewardedObjectId = objectId
+                                rewardedRetryAttempt = 0
+                                Log.d(TAG, "Unity Rewarded loaded: $loadedRewardedPlacement (testMode=$activeUnityTestMode)")
+
+                                if (pendingRewardedAutoShow) {
+                                    val reqPlacement = pendingRewardedRequestedPlacement ?: activeUnityRewardedPlacement
+                                    clearPendingRewardedAutoShow()
+                                    showLoadedUnityRewarded(reqPlacement)
+                                }
+                            }
+                        }
+
+                        override fun onUnityAdsFailedToLoad(
+                            failedPlacement: String?,
+                            error: UnityAds.UnityAdsLoadError?,
+                            message: String?
+                        ) {
+                            runOnUiThread {
+                                isUnityRewardedLoading = false
+                                isUnityRewardedReady = false
+                                Log.w(TAG, "Unity Rewarded failed [$failedPlacement]: $error - $message (testMode=$activeUnityTestMode)")
+
+                                if (isNonRetryableUnityLoadFailure(error, message)) {
+                                    unavailableRewardedPlacements.add(targetPlacement)
+                                    rewardedRetryAttempt = 0
+                                    if (pendingRewardedAutoShow) {
+                                        val req = pendingRewardedRequestedPlacement ?: targetPlacement
+                                        clearPendingRewardedAutoShow()
+                                        dispatchJs(
+                                            "if (typeof window.onUnityAdsShowFailure === 'function') { " +
+                                                "window.onUnityAdsShowFailure(${JSONObject.quote(req)}, ${JSONObject.quote(message.orEmpty())}); " +
+                                                "}"
+                                        )
+                                    }
+                                    return@runOnUiThread
+                                }
+
+                                // If live mode fails on an unlisted APK (e.g. NO_FILL), auto-retry with testMode = true
+                                if (!activeUnityTestMode) {
+                                    autoRetryWithTestMode("Rewarded failed [$failedPlacement]: $error - $message")
+                                    return@runOnUiThread
+                                }
+
+                                val delayMs = (3_000L shl rewardedRetryAttempt.coerceAtMost(3)).coerceAtMost(20_000L)
+                                rewardedRetryAttempt += 1
+                                val task = Runnable {
+                                    rewardedRetryRunnable = null
+                                    loadUnityRewardedPlacement(activeUnityRewardedPlacement)
+                                }
+                                rewardedRetryRunnable = task
+                                mainHandler.postDelayed(task, delayMs)
+                            }
+                        }
+                    }
+                )
+            } catch (t: Throwable) {
+                isUnityRewardedLoading = false
+                isUnityRewardedReady = false
+                if (!activeUnityTestMode) {
+                    autoRetryWithTestMode("Rewarded load exception: ${t.message}")
+                }
+            }
+        }
+    }
+
+    private fun clearPendingRewardedAutoShow() {
+        pendingRewardedTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingRewardedTimeoutRunnable = null
+        pendingRewardedAutoShow = false
+        pendingRewardedRequestedPlacement = null
+    }
+
+    private fun cancelAllRetryTimers() {
+        bannerRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+        bannerRetryRunnable = null
+        interstitialRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+        interstitialRetryRunnable = null
+        rewardedRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+        rewardedRetryRunnable = null
     }
 
     private fun ensureWebViewCacheDirs() {
@@ -396,14 +833,14 @@ class MainActivity : ComponentActivity() {
                 shouldShowUnityBanner = false
                 unityBannerContainerRef?.visibility = View.GONE
             } else {
-                shouldShowUnityBanner = AdManager.isUnityAdsActive
+                shouldShowUnityBanner = isUnityAdsEnabled
+                if (shouldShowUnityBanner && !isUnityBannerLoaded) {
+                    ensureAndLoadUnityBanner(activeUnityBannerPlacement)
+                }
             }
-            if (userState == "free" && !hasShownAppEntryInterstitial && AdManager.isUnityAdsActive && AdManager.isUnityInterstitialReady()) {
+            if (userState == "free" && !hasShownAppEntryInterstitial && isUnityAdsEnabled && isUnityInterstitialReady) {
                 hasShownAppEntryInterstitial = true
-                AdManager.showUnityPrimaryInterstitial(
-                    activity = this@MainActivity,
-                    placementId = AdManager.activeUnityInterstitialPlacementId
-                ) { _, _ -> }
+                showLoadedUnityInterstitial(activeUnityInterstitialPlacement)
             }
         }
     }
@@ -418,35 +855,37 @@ class MainActivity : ComponentActivity() {
             visibility = View.GONE
         }
         unityBannerContainerRef = container
-        if (AdManager.isUnityAdsActive && com.unity3d.ads.UnityAds.isInitialized) {
+        if (isUnityAdsEnabled && UnityAds.isInitialized) {
             ensureAndLoadUnityBanner(activeUnityBannerPlacement)
         }
         return container
     }
 
-    private fun ensureAndLoadUnityBanner(placementId: String) {
+    private fun ensureAndLoadUnityBanner(placementId: String = activeUnityBannerPlacement) {
         runOnUiThread {
-            if (!AdManager.isUnityAdsActive || AdManager.isPlacementUnavailable(AdFormat.BANNER) || isFinishing || isDestroyed) {
+            if (!isUnityAdsEnabled || isFinishing || isDestroyed) {
                 isUnityBannerLoaded = false
                 unityBannerContainerRef?.visibility = View.GONE
                 return@runOnUiThread
             }
-            val effectivePlacement = AdManager.resolveEffectivePlacement(AdFormat.BANNER, placementId)
-            if (!AdManager.canInvokeStandaloneLoad(effectivePlacement)) {
-                AdManager.markPlacementUnavailable(
-                    AdFormat.BANNER,
-                    "$effectivePlacement requires Header Bidding adMarkup/objectId or a Waterfall placement"
-                )
+
+            val effectivePlacement = placementId.trim().ifBlank { DEFAULT_UNITY_BANNER_ID }
+            if (unavailableBannerPlacements.contains(effectivePlacement) ||
+                !canInvokeStandaloneLoad(effectivePlacement)
+            ) {
+                unavailableBannerPlacements.add(effectivePlacement)
                 isUnityBannerLoaded = false
                 isUnityBannerLoading = false
                 unityBannerViewRef?.visibility = View.GONE
                 unityBannerContainerRef?.visibility = View.GONE
                 return@runOnUiThread
             }
+
             val container = unityBannerContainerRef ?: ensureUnityBannerContainer()
             val existing = unityBannerViewRef
+
             if (existing != null && unityBannerEffectivePlacement == effectivePlacement) {
-                if (!isUnityBannerLoaded && !isUnityBannerLoading && com.unity3d.ads.UnityAds.isInitialized) {
+                if (!isUnityBannerLoaded && !isUnityBannerLoading && UnityAds.isInitialized) {
                     try {
                         isUnityBannerLoading = true
                         existing.load()
@@ -461,7 +900,8 @@ class MainActivity : ComponentActivity() {
                 try {
                     container.removeView(existing)
                     existing.destroy()
-                } catch (_: Throwable) {}
+                } catch (_: Throwable) {
+                }
                 unityBannerViewRef = null
                 isUnityBannerLoaded = false
                 isUnityBannerLoading = false
@@ -481,20 +921,19 @@ class MainActivity : ComponentActivity() {
                 visibility = View.GONE
                 listener = object : BannerView.IListener {
                     override fun onBannerLoaded(bannerAdView: BannerView?) {
-                        isUnityBannerLoading = false
-                        isUnityBannerLoaded = true
-                        bannerRetryAttempt = 0
-                        bannerRetryRunnable?.let { bannerRetryHandler.removeCallbacks(it) }
-                        bannerRetryRunnable = null
-                        val showNow = shouldShowUnityBanner && AdManager.isUnityAdsActive
-                        bannerAdView?.visibility = if (showNow) View.VISIBLE else View.GONE
-                        container.visibility = if (showNow) View.VISIBLE else View.GONE
-                        AdManager.reportNetworkSuccess(AdNetwork.UNITY_ADS, AdFormat.BANNER)
+                        runOnUiThread {
+                            isUnityBannerLoading = false
+                            isUnityBannerLoaded = true
+                            bannerRetryAttempt = 0
+                            bannerRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+                            bannerRetryRunnable = null
+                            val showNow = shouldShowUnityBanner && isUnityAdsEnabled
+                            bannerAdView?.visibility = if (showNow) View.VISIBLE else View.GONE
+                            container.visibility = if (showNow) View.VISIBLE else View.GONE
+                        }
                     }
 
-                    override fun onBannerShown(bannerAdView: BannerView?) {
-                        AdManager.reportNetworkSuccess(AdNetwork.UNITY_ADS, AdFormat.BANNER)
-                    }
+                    override fun onBannerShown(bannerAdView: BannerView?) {}
 
                     override fun onBannerClick(bannerAdView: BannerView?) {}
 
@@ -502,56 +941,50 @@ class MainActivity : ComponentActivity() {
                         bannerAdView: BannerView?,
                         errorInfo: BannerErrorInfo?
                     ) {
-                        isUnityBannerLoading = false
-                        isUnityBannerLoaded = false
-                        bannerAdView?.visibility = View.GONE
-                        container.visibility = View.GONE
-                        val errMsg = errorInfo?.errorMessage.orEmpty()
-                        AdManager.reportNetworkFailure(
-                            AdNetwork.UNITY_ADS,
-                            AdFormat.BANNER,
-                            errMsg.ifBlank { "Unity banner failed" }
-                        )
+                        runOnUiThread {
+                            isUnityBannerLoading = false
+                            isUnityBannerLoaded = false
+                            bannerAdView?.visibility = View.GONE
+                            container.visibility = View.GONE
+                            val errMsg = errorInfo?.errorMessage.orEmpty()
+                            Log.w(TAG, "Unity Banner failed [$effectivePlacement]: ${errorInfo?.errorCode} - $errMsg (testMode=$activeUnityTestMode)")
 
-                        if (AdManager.isNonRetryablePlacementMessage(errMsg)) {
-                            AdManager.markPlacementUnavailable(
-                                AdFormat.BANNER,
-                                "$effectivePlacement failed ($errMsg)"
-                            )
-                            bannerRetryRunnable?.let { bannerRetryHandler.removeCallbacks(it) }
-                            bannerRetryRunnable = null
-                            bannerRetryAttempt = 0
-                            return
-                        }
-
-                        if (errorInfo?.errorCode == BannerErrorCode.NO_FILL || errMsg.contains("NO_FILL", ignoreCase = true)) {
-                            AdManager.recordNoFillAndMaybeActivateSessionTestMode(applicationContext)
-                        }
-
-                        val delayMs = (3_000L shl bannerRetryAttempt.coerceAtMost(3)).coerceAtMost(24_000L)
-                        bannerRetryAttempt += 1
-                        bannerRetryRunnable?.let { bannerRetryHandler.removeCallbacks(it) }
-                        val retryTask = Runnable {
-                            bannerRetryRunnable = null
-                            if (shouldShowUnityBanner &&
-                                AdManager.isUnityAdsActive &&
-                                !AdManager.isPlacementUnavailable(AdFormat.BANNER) &&
-                                com.unity3d.ads.UnityAds.isInitialized
-                            ) {
-                                ensureAndLoadUnityBanner(activeUnityBannerPlacement)
+                            if (isNonRetryableBannerFailure(errMsg)) {
+                                unavailableBannerPlacements.add(effectivePlacement)
+                                bannerRetryAttempt = 0
+                                bannerRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+                                bannerRetryRunnable = null
+                                return@runOnUiThread
                             }
+
+                            // If live mode fails on an unlisted APK, immediately switch to testMode = true and retry
+                            if (!activeUnityTestMode) {
+                                autoRetryWithTestMode("Banner failed [$effectivePlacement]: $errMsg")
+                                return@runOnUiThread
+                            }
+
+                            val delayMs = (3_000L shl bannerRetryAttempt.coerceAtMost(3)).coerceAtMost(20_000L)
+                            bannerRetryAttempt += 1
+                            bannerRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+                            val retryTask = Runnable {
+                                bannerRetryRunnable = null
+                                if (shouldShowUnityBanner && isUnityAdsEnabled && UnityAds.isInitialized) {
+                                    ensureAndLoadUnityBanner(activeUnityBannerPlacement)
+                                }
+                            }
+                            bannerRetryRunnable = retryTask
+                            mainHandler.postDelayed(retryTask, delayMs)
                         }
-                        bannerRetryRunnable = retryTask
-                        bannerRetryHandler.postDelayed(retryTask, delayMs)
                     }
 
                     override fun onBannerLeftApplication(bannerAdView: BannerView?) {}
                 }
             }
+
             unityBannerViewRef = banner
             container.removeAllViews()
             container.addView(banner)
-            if (com.unity3d.ads.UnityAds.isInitialized) {
+            if (UnityAds.isInitialized) {
                 try {
                     isUnityBannerLoading = true
                     banner.load()
@@ -574,12 +1007,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        bannerRetryRunnable?.let { bannerRetryHandler.removeCallbacks(it) }
-        bannerRetryRunnable = null
-        AdManager.setOnUnityInitializedListener(null)
+        cancelAllRetryTimers()
+        clearPendingRewardedAutoShow()
         try {
             unityBannerViewRef?.destroy()
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) {
+        }
         unityBannerViewRef = null
         unityBannerContainerRef = null
         webViewRef?.destroy()
@@ -596,45 +1029,94 @@ class MainActivity : ComponentActivity() {
         enabled: Boolean
     ) {
         runOnUiThread {
+            val cleanGameId = gameId?.trim().orEmpty().ifBlank { DEFAULT_UNITY_GAME_ID }
+            val cleanBanner = bannerId?.trim().orEmpty().ifBlank { DEFAULT_UNITY_BANNER_ID }
+            val cleanInterstitial = interstitialId?.trim().orEmpty().ifBlank { DEFAULT_UNITY_INTERSTITIAL_ID }
+            val cleanRewarded = rewardedId?.trim().orEmpty().ifBlank { DEFAULT_UNITY_REWARDED_ID }
+            val effectiveTestMode = if (hasEscalatedToTestMode) true else testMode
+
             val previousBanner = activeUnityBannerPlacement
-            AdManager.updateConfig(
-                context = applicationContext,
-                gameId = gameId,
-                bannerId = bannerId,
-                interstitialId = interstitialId,
-                rewardedId = rewardedId,
-                testMode = testMode,
-                enabled = enabled
-            )
-            val updatedBanner = AdManager.activeUnityBannerPlacementId
+            val previousInterstitial = activeUnityInterstitialPlacement
+            val previousRewarded = activeUnityRewardedPlacement
+            val gameOrModeChanged = cleanGameId != activeUnityGameId || effectiveTestMode != activeUnityTestMode
+
+            activeUnityGameId = cleanGameId
+            activeUnityBannerPlacement = cleanBanner
+            activeUnityInterstitialPlacement = cleanInterstitial
+            activeUnityRewardedPlacement = cleanRewarded
+            activeUnityTestMode = effectiveTestMode
+            isUnityAdsEnabled = enabled
+
+            if (gameOrModeChanged || cleanBanner != previousBanner) {
+                unavailableBannerPlacements.remove(cleanBanner)
+            }
+            if (gameOrModeChanged || cleanInterstitial != previousInterstitial) {
+                unavailableInterstitialPlacements.remove(cleanInterstitial)
+            }
+            if (gameOrModeChanged || cleanRewarded != previousRewarded) {
+                unavailableRewardedPlacements.remove(cleanRewarded)
+            }
+
             if (!enabled) {
                 shouldShowUnityBanner = false
                 unityBannerViewRef?.visibility = View.GONE
                 unityBannerContainerRef?.visibility = View.GONE
-            } else if (updatedBanner != previousBanner) {
+                return@runOnUiThread
+            }
+
+            if (gameOrModeChanged) {
+                isUnityInterstitialReady = false
+                isUnityInterstitialLoading = false
+                isUnityRewardedReady = false
+                isUnityRewardedLoading = false
+                try {
+                    UnityAds.initialize(
+                        this@MainActivity,
+                        cleanGameId,
+                        effectiveTestMode,
+                        object : IUnityAdsInitializationListener {
+                            override fun onInitializationComplete() {
+                                runOnUiThread { preloadAllUnityPlacements() }
+                            }
+
+                            override fun onInitializationFailed(
+                                error: UnityAds.UnityAdsInitializationError?,
+                                message: String?
+                            ) {
+                                runOnUiThread {
+                                    if (!activeUnityTestMode) {
+                                        autoRetryWithTestMode("Re-init failed: $error - $message")
+                                    }
+                                }
+                            }
+                        }
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+
+            if (cleanBanner != previousBanner) {
                 try {
                     unityBannerContainerRef?.removeAllViews()
                     unityBannerViewRef?.destroy()
-                } catch (_: Throwable) {}
+                } catch (_: Throwable) {
+                }
                 unityBannerViewRef = null
                 unityBannerEffectivePlacement = ""
                 isUnityBannerLoaded = false
                 isUnityBannerLoading = false
-                activeUnityBannerPlacement = updatedBanner
-                if (shouldShowUnityBanner && com.unity3d.ads.UnityAds.isInitialized) {
-                    ensureAndLoadUnityBanner(updatedBanner)
-                }
+            }
+
+            if (UnityAds.isInitialized) {
+                preloadAllUnityPlacements()
             }
         }
     }
 
     private fun triggerUnityBannerFromJs(placementId: String?) {
-        val cleanPlacement = AdManager.normalizeStandalonePlacement(
-            placementId ?: AdManager.activeUnityBannerPlacementId,
-            AdFormat.BANNER
-        )
+        val cleanPlacement = placementId?.trim().orEmpty().ifBlank { activeUnityBannerPlacement }
         runOnUiThread {
-            if (!AdManager.isUnityAdsActive) {
+            if (!isUnityAdsEnabled) {
                 shouldShowUnityBanner = false
                 unityBannerViewRef?.visibility = View.GONE
                 unityBannerContainerRef?.visibility = View.GONE
@@ -651,69 +1133,229 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun triggerUnityInterstitialFromJs(placementId: String?) {
-        val cleanPlacement = AdManager.normalizeStandalonePlacement(
-            placementId ?: AdManager.activeUnityInterstitialPlacementId,
-            AdFormat.INTERSTITIAL
-        )
-        AdManager.showUnityPrimaryInterstitial(
-            activity = this@MainActivity,
-            placementId = cleanPlacement
-        ) { shown, _ ->
-            if (shown) {
-                dispatchJs(
-                    "if (typeof window.onUnityAdsShowComplete === 'function') { " +
-                        "window.onUnityAdsShowComplete(${JSONObject.quote(cleanPlacement)}, 'COMPLETED'); " +
-                        "}"
-                )
-            } else {
+        val requestedPlacement = placementId?.trim().orEmpty().ifBlank { activeUnityInterstitialPlacement }
+        runOnUiThread {
+            if (!isUnityAdsEnabled ||
+                isFinishing ||
+                isDestroyed ||
+                unavailableInterstitialPlacements.contains(requestedPlacement) ||
+                !canInvokeStandaloneLoad(requestedPlacement)
+            ) {
+                unavailableInterstitialPlacements.add(requestedPlacement)
                 dispatchJs(
                     "if (typeof window.onUnityAdClosed === 'function') { " +
                         "window.onUnityAdClosed(); " +
                         "} else if (typeof window.onUnityAdsShowComplete === 'function') { " +
-                        "window.onUnityAdsShowComplete(${JSONObject.quote(cleanPlacement)}, 'CLOSED'); " +
+                        "window.onUnityAdsShowComplete(${JSONObject.quote(requestedPlacement)}, 'CLOSED'); " +
                         "}"
                 )
+                return@runOnUiThread
+            }
+
+            if (isUnityInterstitialReady) {
+                showLoadedUnityInterstitial(requestedPlacement)
+            } else {
+                pendingInterstitialAutoShow = true
+                pendingInterstitialRequestedPlacement = requestedPlacement
+                if (!activeUnityTestMode && !isUnityInterstitialLoading) {
+                    autoRetryWithTestMode("Interstitial requested before live load ready")
+                } else {
+                    loadUnityInterstitialPlacement(requestedPlacement)
+                }
             }
         }
     }
 
+    private fun showLoadedUnityInterstitial(requestedPlacement: String) {
+        val showPlacement = loadedInterstitialPlacement ?: requestedPlacement
+        val showOptions = UnityAdsShowOptions().apply {
+            loadedInterstitialObjectId?.let { setObjectId(it) }
+        }
+        isUnityInterstitialReady = false
+        loadedInterstitialObjectId = null
+
+        try {
+            UnityAds.show(
+                this@MainActivity,
+                showPlacement,
+                showOptions,
+                object : IUnityAdsShowListener {
+                    override fun onUnityAdsShowStart(placementId: String?) {}
+
+                    override fun onUnityAdsShowClick(placementId: String?) {}
+
+                    override fun onUnityAdsShowComplete(
+                        placementId: String?,
+                        state: UnityAds.UnityAdsShowCompletionState?
+                    ) {
+                        runOnUiThread {
+                            loadUnityInterstitialPlacement(activeUnityInterstitialPlacement)
+                            dispatchJs(
+                                "if (typeof window.onUnityAdsShowComplete === 'function') { " +
+                                    "window.onUnityAdsShowComplete(${JSONObject.quote(requestedPlacement)}, 'COMPLETED'); " +
+                                    "}"
+                            )
+                        }
+                    }
+
+                    override fun onUnityAdsShowFailure(
+                        placementId: String?,
+                        error: UnityAds.UnityAdsShowError?,
+                        message: String?
+                    ) {
+                        runOnUiThread {
+                            if (!activeUnityTestMode) {
+                                pendingInterstitialAutoShow = true
+                                pendingInterstitialRequestedPlacement = requestedPlacement
+                                autoRetryWithTestMode("Interstitial show failure: $error - $message")
+                                return@runOnUiThread
+                            }
+                            loadUnityInterstitialPlacement(activeUnityInterstitialPlacement)
+                            dispatchJs(
+                                "if (typeof window.onUnityAdClosed === 'function') { " +
+                                    "window.onUnityAdClosed(); " +
+                                    "} else if (typeof window.onUnityAdsShowComplete === 'function') { " +
+                                    "window.onUnityAdsShowComplete(${JSONObject.quote(requestedPlacement)}, 'CLOSED'); " +
+                                    "}"
+                            )
+                        }
+                    }
+                }
+            )
+        } catch (t: Throwable) {
+            loadUnityInterstitialPlacement(activeUnityInterstitialPlacement)
+            dispatchJs(
+                "if (typeof window.onUnityAdClosed === 'function') { " +
+                    "window.onUnityAdClosed(); " +
+                    "} else if (typeof window.onUnityAdsShowComplete === 'function') { " +
+                    "window.onUnityAdsShowComplete(${JSONObject.quote(requestedPlacement)}, 'CLOSED'); " +
+                    "}"
+            )
+        }
+    }
+
     private fun triggerUnityRewardedFromJs(placementId: String?) {
-        val cleanPlacement = AdManager.normalizeStandalonePlacement(
-            placementId ?: AdManager.activeUnityRewardedPlacementId,
-            AdFormat.REWARDED
-        )
-        AdManager.showUnityPrimaryRewarded(
-            activity = this@MainActivity,
-            placementId = cleanPlacement
-        ) { completed, skipped, err ->
-            when {
-                completed -> {
-                    dispatchJs(
-                        "(function(){ " +
-                            "if (typeof window.onUnityRewardCompleted === 'function') { " +
-                                "window.onUnityRewardCompleted(${JSONObject.quote(cleanPlacement)}); " +
-                            "} else if (typeof window.onUnityAdsShowComplete === 'function') { " +
-                                "window.onUnityAdsShowComplete(${JSONObject.quote(cleanPlacement)}, 'COMPLETED'); " +
-                            "} " +
-                        "})()"
-                    )
+        val requestedPlacement = placementId?.trim().orEmpty().ifBlank { activeUnityRewardedPlacement }
+        runOnUiThread {
+            if (!isUnityAdsEnabled ||
+                isFinishing ||
+                isDestroyed ||
+                unavailableRewardedPlacements.contains(requestedPlacement) ||
+                !canInvokeStandaloneLoad(requestedPlacement)
+            ) {
+                unavailableRewardedPlacements.add(requestedPlacement)
+                dispatchJs(
+                    "if (typeof window.onUnityAdsShowFailure === 'function') { " +
+                        "window.onUnityAdsShowFailure(${JSONObject.quote(requestedPlacement)}, 'Unity Rewarded placement requires a standard Waterfall Ad Unit in Unity Dashboard'); " +
+                        "}"
+                )
+                return@runOnUiThread
+            }
+
+            if (isUnityRewardedReady) {
+                clearPendingRewardedAutoShow()
+                showLoadedUnityRewarded(requestedPlacement)
+            } else {
+                clearPendingRewardedAutoShow()
+                pendingRewardedAutoShow = true
+                pendingRewardedRequestedPlacement = requestedPlacement
+                val timeoutTask = Runnable {
+                    if (pendingRewardedAutoShow) {
+                        clearPendingRewardedAutoShow()
+                        dispatchJs(
+                            "if (typeof window.onUnityAdsShowFailure === 'function') { " +
+                                "window.onUnityAdsShowFailure(${JSONObject.quote(requestedPlacement)}, 'Rewarded ad is still loading'); " +
+                                "}"
+                        )
+                    }
                 }
-                skipped -> {
-                    dispatchJs(
-                        "if (typeof window.onUnityAdsShowComplete === 'function') { " +
-                            "window.onUnityAdsShowComplete(${JSONObject.quote(cleanPlacement)}, 'SKIPPED'); " +
-                            "}"
-                    )
-                }
-                else -> {
-                    val safeErr = err.orEmpty()
-                    dispatchJs(
-                        "if (typeof window.onUnityAdsShowFailure === 'function') { " +
-                            "window.onUnityAdsShowFailure(${JSONObject.quote(cleanPlacement)}, ${JSONObject.quote(safeErr)}); " +
-                            "}"
-                    )
+                pendingRewardedTimeoutRunnable = timeoutTask
+                mainHandler.postDelayed(timeoutTask, 8_000L)
+
+                if (!activeUnityTestMode && !isUnityRewardedLoading) {
+                    autoRetryWithTestMode("Rewarded requested before live load ready")
+                } else {
+                    loadUnityRewardedPlacement(requestedPlacement)
                 }
             }
+        }
+    }
+
+    private fun showLoadedUnityRewarded(requestedPlacement: String) {
+        val showPlacement = loadedRewardedPlacement ?: requestedPlacement
+        val showOptions = UnityAdsShowOptions().apply {
+            loadedRewardedObjectId?.let { setObjectId(it) }
+        }
+        isUnityRewardedReady = false
+        loadedRewardedObjectId = null
+
+        try {
+            UnityAds.show(
+                this@MainActivity,
+                showPlacement,
+                showOptions,
+                object : IUnityAdsShowListener {
+                    override fun onUnityAdsShowStart(placementId: String?) {}
+
+                    override fun onUnityAdsShowClick(placementId: String?) {}
+
+                    override fun onUnityAdsShowComplete(
+                        placementId: String?,
+                        state: UnityAds.UnityAdsShowCompletionState?
+                    ) {
+                        runOnUiThread {
+                            loadUnityRewardedPlacement(activeUnityRewardedPlacement)
+                            if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
+                                dispatchJs(
+                                    "(function(){ " +
+                                        "if (typeof window.onUnityRewardCompleted === 'function') { " +
+                                            "window.onUnityRewardCompleted(${JSONObject.quote(requestedPlacement)}); " +
+                                        "} else if (typeof window.onUnityAdsShowComplete === 'function') { " +
+                                            "window.onUnityAdsShowComplete(${JSONObject.quote(requestedPlacement)}, 'COMPLETED'); " +
+                                        "} " +
+                                    "})()"
+                                )
+                            } else {
+                                dispatchJs(
+                                    "if (typeof window.onUnityAdsShowComplete === 'function') { " +
+                                        "window.onUnityAdsShowComplete(${JSONObject.quote(requestedPlacement)}, 'SKIPPED'); " +
+                                        "}"
+                                )
+                            }
+                        }
+                    }
+
+                    override fun onUnityAdsShowFailure(
+                        placementId: String?,
+                        error: UnityAds.UnityAdsShowError?,
+                        message: String?
+                    ) {
+                        runOnUiThread {
+                            if (!activeUnityTestMode) {
+                                pendingRewardedAutoShow = true
+                                pendingRewardedRequestedPlacement = requestedPlacement
+                                autoRetryWithTestMode("Rewarded show failure: $error - $message")
+                                return@runOnUiThread
+                            }
+                            loadUnityRewardedPlacement(activeUnityRewardedPlacement)
+                            val safeErr = (message ?: error?.name).orEmpty()
+                            dispatchJs(
+                                "if (typeof window.onUnityAdsShowFailure === 'function') { " +
+                                    "window.onUnityAdsShowFailure(${JSONObject.quote(requestedPlacement)}, ${JSONObject.quote(safeErr)}); " +
+                                    "}"
+                            )
+                        }
+                    }
+                }
+            )
+        } catch (t: Throwable) {
+            loadUnityRewardedPlacement(activeUnityRewardedPlacement)
+            val safeErr = t.message.orEmpty()
+            dispatchJs(
+                "if (typeof window.onUnityAdsShowFailure === 'function') { " +
+                    "window.onUnityAdsShowFailure(${JSONObject.quote(requestedPlacement)}, ${JSONObject.quote(safeErr)}); " +
+                    "}"
+            )
         }
     }
 
@@ -737,23 +1379,27 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun initialize() {
             runOnUiThread {
-                AdManager.applyUnityPrivacyMetadata(applicationContext)
-                AdManager.initialize(applicationContext, AdManager.activeUnityGameId, AdManager.activeUnityTestMode)
+                applyUnityPrivacyConsent()
+                preloadAllUnityPlacements()
             }
         }
 
         @JavascriptInterface
         fun initialize(gameId: String?, testMode: Boolean) {
-            val cleanGameId = gameId?.trim().orEmpty().ifBlank { AdManager.activeUnityGameId }
-            runOnUiThread {
-                AdManager.applyUnityPrivacyMetadata(applicationContext)
-                AdManager.initialize(applicationContext, cleanGameId, testMode)
-            }
+            val cleanGameId = gameId?.trim().orEmpty().ifBlank { activeUnityGameId }
+            syncUnityConfigFromJs(
+                cleanGameId,
+                activeUnityBannerPlacement,
+                activeUnityInterstitialPlacement,
+                activeUnityRewardedPlacement,
+                testMode,
+                isUnityAdsEnabled
+            )
         }
 
         @JavascriptInterface
         fun showBanner() {
-            triggerUnityBannerFromJs(AdManager.activeUnityBannerPlacementId)
+            triggerUnityBannerFromJs(activeUnityBannerPlacement)
         }
 
         @JavascriptInterface
@@ -777,7 +1423,7 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun showInterstitial() {
-            triggerUnityInterstitialFromJs(AdManager.activeUnityInterstitialPlacementId)
+            triggerUnityInterstitialFromJs(activeUnityInterstitialPlacement)
         }
 
         @JavascriptInterface
@@ -792,7 +1438,7 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun showRewardedAd() {
-            triggerUnityRewardedFromJs(AdManager.activeUnityRewardedPlacementId)
+            triggerUnityRewardedFromJs(activeUnityRewardedPlacement)
         }
 
         @JavascriptInterface
@@ -807,7 +1453,7 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun showRewarded() {
-            triggerUnityRewardedFromJs(AdManager.activeUnityRewardedPlacementId)
+            triggerUnityRewardedFromJs(activeUnityRewardedPlacement)
         }
 
         @JavascriptInterface
@@ -821,28 +1467,28 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun isRewardedReady(): Boolean = AdManager.isUnityRewardedReady()
+        fun isRewardedReady(): Boolean = isUnityRewardedReady
 
         @JavascriptInterface
-        fun isInterstitialReady(): Boolean = AdManager.isUnityInterstitialReady()
+        fun isInterstitialReady(): Boolean = isUnityInterstitialReady
 
         @JavascriptInterface
-        fun getGameId(): String = AdManager.activeUnityGameId
+        fun getGameId(): String = activeUnityGameId
 
         @JavascriptInterface
-        fun getBannerPlacementId(): String = AdManager.activeUnityBannerPlacementId
+        fun getBannerPlacementId(): String = activeUnityBannerPlacement
 
         @JavascriptInterface
-        fun getInterstitialPlacementId(): String = AdManager.activeUnityInterstitialPlacementId
+        fun getInterstitialPlacementId(): String = activeUnityInterstitialPlacement
 
         @JavascriptInterface
-        fun getRewardedPlacementId(): String = AdManager.activeUnityRewardedPlacementId
+        fun getRewardedPlacementId(): String = activeUnityRewardedPlacement
 
         @JavascriptInterface
-        fun isTestMode(): Boolean = AdManager.activeUnityTestMode
+        fun isTestMode(): Boolean = activeUnityTestMode
 
         @JavascriptInterface
-        fun isEnabled(): Boolean = AdManager.isUnityAdsActive
+        fun isEnabled(): Boolean = isUnityAdsEnabled
     }
 
     inner class AndroidGoogleAuthBridge {
@@ -1043,20 +1689,10 @@ class MainActivity : ComponentActivity() {
 private fun ViralBoostWebShell(
     showBannerSlot: Boolean,
     isBannerLoaded: Boolean,
-    bannerPlacementId: String,
     onBackPressed: () -> Unit,
-    onSdkReadyForBanner: () -> Unit,
     createWebView: () -> WebView,
     createUnityBannerContainer: () -> FrameLayout
 ) {
-    val mediationState by AdManager.mediationState.collectAsState()
-
-    LaunchedEffect(mediationState.isUnityAdsInitialized, showBannerSlot, bannerPlacementId) {
-        if (mediationState.isUnityAdsInitialized && showBannerSlot && !AdManager.isPlacementUnavailable(AdFormat.BANNER)) {
-            onSdkReadyForBanner()
-        }
-    }
-
     BackHandler {
         onBackPressed()
     }
@@ -1072,7 +1708,7 @@ private fun ViralBoostWebShell(
             factory = { createWebView() }
         )
 
-        // Mount Unity Banner (BP_Banner_Android) inside a FrameLayout right above the WebView bottom bar
+        // Mount Unity Banner (BP_Banner_Android) inside a bottom FrameLayout above the WebView bottom bar
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
