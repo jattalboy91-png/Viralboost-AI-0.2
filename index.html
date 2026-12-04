@@ -2319,15 +2319,16 @@
             ${SOCIAL_CHANNELS.map(ch => {
               const st = state.channels[ch.id] || { connected: false, handle: '' };
               const isConn = Boolean(st.connected && (st.handle || '').trim());
-              const statusTxt = isConn ? (st.statusLabel || getDefaultChannelStatusLabel(ch.id)) : 'Tap + to verify';
               return `
                 <button onclick="openChannelModal('${ch.id}')" class="p-2 rounded-xl border text-left transition ${isConn ? 'bg-slate-900/95 border-emerald-400/70 shadow-sm shadow-emerald-500/10' : 'bg-slate-900/40 border-slate-700/70 opacity-85 hover:border-cyan-400/50'}">
-                  <div class="flex items-center justify-between">
-                    <span class="w-5 h-5 rounded-md flex items-center justify-center text-[9px] font-extrabold text-white" style="background:${ch.color}">${ch.short}</span>
-                    <span class="text-[10px]">${isConn ? '✅' : '➕'}</span>
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="w-5 h-5 rounded-md flex items-center justify-center text-[9px] font-extrabold text-white shrink-0" style="background:${ch.color}">${ch.short}</span>
+                    ${isConn
+                      ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-[8.5px] font-extrabold whitespace-nowrap">✓ Verified</span>`
+                      : `<span class="text-[10px]">➕</span>`}
                   </div>
                   <div class="text-[10px] font-bold text-white truncate mt-1">${ch.name.split(' ')[0]}</div>
-                  <div class="text-[8.5px] font-bold ${isConn ? 'text-emerald-300' : 'text-slate-400'} truncate">${escapeHtml(isConn ? statusTxt : 'Tap + to connect')}</div>
+                  <div class="text-[8.5px] font-bold ${isConn ? 'text-emerald-300' : 'text-slate-400'} truncate">${isConn ? '✓ Verified' : 'Tap + to connect'}</div>
                   ${isConn ? `<div class="text-[8.5px] text-cyan-200/80 truncate">${escapeHtml(st.handle)}</div>` : ''}
                 </button>`;
             }).join('')}
@@ -2346,10 +2347,9 @@
               </button>
             </div>
 
-            ${cp.videoUrl ? `
-              <div class="rounded-xl overflow-hidden border border-cyan-400/40 bg-black">
-                <video src="${cp.videoUrl}" controls playsinline webkit-playsinline preload="metadata" class="w-full max-h-48 object-contain"></video>
-              </div>` : ''}
+            <div id="hero-inline-video-wrap" class="rounded-xl overflow-hidden border border-cyan-400/40 bg-black ${cp.videoUrl ? '' : 'hidden'}">
+              <video id="hero-inline-video-player" src="${cp.videoUrl || ''}" controls playsinline class="w-full max-h-48 object-contain"></video>
+            </div>
 
             <input id="hero-cp-title" type="text" value="${escapeHtml(cp.title)}" oninput="updateCrossPosterField('title', this.value)" placeholder="🔥 Video Viral Title (या AI से भरें)..." class="w-full rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 outline-none px-3 py-2 text-xs text-white" />
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2445,7 +2445,9 @@
                 <button type="button" onclick="openChannelModal('${ch.id}')" class="px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition min-h-[32px] ${isConn ? 'bg-emerald-950/60 border-emerald-400/60 text-emerald-200' : 'bg-slate-900/70 border-slate-700 text-slate-400 hover:border-cyan-400/50'}">
                   <span class="w-4 h-4 rounded flex items-center justify-center text-[8px] font-extrabold text-white shrink-0" style="background:${ch.color}">${ch.short}</span>
                   <span>${ch.name.split(' ')[0]}</span>
-                  <span>${isConn ? '✅' : '➕'}</span>
+                  ${isConn
+                    ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-[8.5px] font-extrabold">✓ Verified</span>`
+                    : `<span>➕</span>`}
                 </button>`;
             }).join('')}
           </div>
@@ -4019,15 +4021,16 @@
               ${SOCIAL_CHANNELS.map(ch => {
                 const st = state.channels[ch.id] || { connected: false, handle: '' };
                 const isConn = Boolean(st.connected && (st.handle || '').trim());
-                const statusTxt = isConn ? (st.statusLabel || getDefaultChannelStatusLabel(ch.id)) : 'Tap + to verify';
                 return `
                   <button onclick="openChannelModal('${ch.id}')" class="p-3 rounded-xl border text-left ${isConn ? 'bg-slate-900 border-emerald-400/70' : 'bg-slate-950 border-slate-800 opacity-85 hover:border-cyan-400/50'}">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-1">
                       <span class="px-1.5 py-0.5 rounded text-[10px] font-bold text-white" style="background:${ch.color}">${ch.short}</span>
-                      <span>${isConn ? '✅' : '➕'}</span>
+                      ${isConn
+                        ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-[9px] font-extrabold">✓ Verified</span>`
+                        : `<span>➕</span>`}
                     </div>
                     <div class="text-xs font-bold mt-1.5 text-white">${ch.name}</div>
-                    <div class="text-[9.5px] font-bold ${isConn ? 'text-emerald-300' : 'text-slate-400'} truncate">${escapeHtml(statusTxt)}</div>
+                    <div class="text-[9.5px] font-bold ${isConn ? 'text-emerald-300' : 'text-slate-400'} truncate">${isConn ? '✓ Verified' : 'Tap + to verify'}</div>
                     ${isConn ? `<div class="text-[9.5px] text-cyan-200/80 truncate mt-0.5">${escapeHtml(st.handle)}</div>` : ''}
                   </button>`;
               }).join('')}
@@ -4039,10 +4042,9 @@
               🎬 ${cp.videoName ? escapeHtml(cp.videoName) : 'Choose Video From Device Storage'}
               <input type="file" accept="video/*" class="hidden" onchange="handleHeroVideoUpload(event)" />
             </label>
-            ${cp.videoUrl ? `
-              <div class="rounded-xl overflow-hidden border border-cyan-400/40 bg-black">
-                <video src="${cp.videoUrl}" controls playsinline webkit-playsinline preload="metadata" class="w-full max-h-52 object-contain"></video>
-              </div>` : ''}
+            <div id="overlay-inline-video-wrap" class="rounded-xl overflow-hidden border border-cyan-400/40 bg-black ${cp.videoUrl ? '' : 'hidden'}">
+              <video id="overlay-inline-video-player" src="${cp.videoUrl || ''}" controls playsinline class="w-full max-h-52 object-contain"></video>
+            </div>
             <input type="text" value="${escapeHtml(cp.title)}" oninput="updateCrossPosterField('title', this.value)" placeholder="Viral Video Title..." class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
             <input type="text" value="${escapeHtml(cp.tags)}" oninput="updateCrossPosterField('tags', this.value)" placeholder="#ViralReels #Trending #Shorts" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-cyan-300" />
             <textarea rows="3" oninput="updateCrossPosterField('desc', this.value)" placeholder="Description (App Link + ShopClues &amp; Flipkart Deals auto-appended)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">${escapeHtml(cp.desc)}</textarea>
@@ -6617,10 +6619,19 @@
       if (state.crossPoster.videoUrl && state.crossPoster.videoUrl.startsWith('blob:')) {
         try { URL.revokeObjectURL(state.crossPoster.videoUrl); } catch (_) {}
       }
+      const objectUrl = URL.createObjectURL(file);
       state.crossPoster.videoName = file.name;
-      state.crossPoster.videoUrl = URL.createObjectURL(file);
+      state.crossPoster.videoUrl = objectUrl;
       saveState();
       if (activeOverlay) renderOverlay(); else renderApp();
+      ['hero-inline-video-player', 'overlay-inline-video-player'].forEach(id => {
+        const videoEl = document.getElementById(id);
+        if (videoEl) {
+          videoEl.src = objectUrl;
+          videoEl.load();
+          videoEl.play().catch(() => {});
+        }
+      });
       showToast(`🎬 Video ready for inline preview & auto-publish: ${file.name}`, 'success');
       if (!state.profile.isVip) UnityAdEngine.showInterstitial('media_action');
     }
@@ -7269,15 +7280,47 @@
       return { postUrl: waUrl, detail: 'Opened WhatsApp Share' };
     }
 
+    async function triggerNativeAndroidBroadcastShare(title, fullCaption, videoFile) {
+      const nativeMedia = window.AndroidMediaBridge;
+      if (nativeMedia) {
+        if (videoFile && typeof nativeMedia.shareVideoBase64 === 'function') {
+          try {
+            const dataUrl = await blobToDataUrl(videoFile);
+            nativeMedia.shareVideoBase64(
+              dataUrl,
+              videoFile.name || 'viralboost-video.mp4',
+              videoFile.type || 'video/mp4',
+              title || 'ViralBoost AI Video',
+              fullCaption
+            );
+            return { shared: true, method: 'ANDROID_VIDEO_SHARE' };
+          } catch (_) {}
+        }
+        if (typeof nativeMedia.shareText === 'function') {
+          try {
+            nativeMedia.shareText(title || 'ViralBoost AI Broadcast', fullCaption);
+            return { shared: true, method: 'ANDROID_TEXT_SHARE' };
+          } catch (_) {}
+        }
+      }
+      if (navigator.share) {
+        try {
+          if (videoFile && navigator.canShare && navigator.canShare({ files: [videoFile] })) {
+            await navigator.share({ title: title || 'ViralBoost AI Video', text: fullCaption, files: [videoFile] });
+          } else {
+            await navigator.share({ title: title || 'ViralBoost AI Video', text: fullCaption });
+          }
+          return { shared: true, method: 'WEB_SHARE' };
+        } catch (_) {}
+      }
+      return { shared: false, method: 'NONE' };
+    }
+
     async function broadcastMultiPlatform() {
       if (isVideoBroadcasting) return;
       const connectedChannels = SOCIAL_CHANNELS.filter(
         c => state.channels[c.id]?.connected && (state.channels[c.id]?.handle || '').trim()
       );
-      if (connectedChannels.length === 0) {
-        showToast('Connect & verify at least 1 platform first!', 'error');
-        return;
-      }
 
       const fullCaption = buildSmartAffiliateCaption(
         state.crossPoster.title,
@@ -7288,6 +7331,22 @@
       const tags = (state.crossPoster.tags || '#ViralReels #ViralBoostAI').trim();
       const videoFile = heroUploadedVideoFile;
 
+      // Always trigger native Android share with video + ViralBoost AI link + ShopClues & Flipkart affiliate links
+      const nativeShareOutcome = await triggerNativeAndroidBroadcastShare(title, fullCaption, videoFile);
+
+      if (connectedChannels.length === 0) {
+        if (nativeShareOutcome.shared) {
+          creditRewards(0, 10, '1-Click Native Video & Affiliate Broadcast', title, 'BROADCAST');
+          showToast('🚀 Shared Video + ViralBoost AI + ShopClues & Flipkart Deals via Android Share! (+10 🪙)', 'success');
+        } else {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(fullCaption).catch(() => {});
+          }
+          showToast('Connect & verify a platform or upload a video to broadcast!', 'info');
+        }
+        return;
+      }
+
       isVideoBroadcasting = true;
       broadcastProgressMap = {};
       connectedChannels.forEach(ch => {
@@ -7297,7 +7356,7 @@
       openModal(`<div id="broadcast-modal-live-host">${renderBroadcastProgressModalBody(connectedChannels, fullCaption)}</div>`);
 
       const summaryResults = [];
-      let anySucceeded = false;
+      let anySucceeded = Boolean(nativeShareOutcome.shared);
 
       for (const ch of connectedChannels) {
         const chState = state.channels[ch.id] || {};
@@ -7315,7 +7374,12 @@
           } else if (ch.id === 'whatsapp') {
             broadcastProgressMap[ch.id] = { stage: 'Syncing Links', detail: 'Launching Android WhatsApp Intent...', postUrl: '', error: false };
             updateBroadcastModalUI(connectedChannels, fullCaption);
-            result = await dispatchWhatsAppNative(chState, title, fullCaption, videoFile);
+            result = nativeShareOutcome.shared
+              ? {
+                  postUrl: `https://wa.me/${encodeURIComponent(chState.targetId || '')}?text=${encodeURIComponent(fullCaption)}`,
+                  detail: 'Shared via Native Android Share'
+                }
+              : await dispatchWhatsAppNative(chState, title, fullCaption, videoFile);
           } else {
             broadcastProgressMap[ch.id] = { stage: 'Syncing Links', detail: `Syncing App & Deal links to ${ch.name}...`, postUrl: '', error: false };
             updateBroadcastModalUI(connectedChannels, fullCaption);
@@ -7337,8 +7401,8 @@
       state.crossPoster.lastBroadcastResults = summaryResults;
       if (anySucceeded) {
         const okNames = summaryResults.filter(r => r.stage.includes('Published')).map(r => r.name);
-        creditRewards(0, 10, 'Multi-Platform Auto-Broadcast', `Published to ${okNames.join(', ')}`, 'BROADCAST');
-        showToast(`🚀 Auto-published to ${okNames.length} platform(s)! +10 🪙 Credited!`, 'success');
+        creditRewards(0, 10, 'Multi-Platform Auto-Broadcast', `Published to ${okNames.join(', ') || 'Android Share'}`, 'BROADCAST');
+        showToast(`🚀 Shared Video + ShopClues & Flipkart Deals across ${okNames.length || 1} target(s)! +10 🪙 Credited!`, 'success');
       } else {
         saveState();
         showToast('⚠️ Check platform connection tokens/endpoints and retry.', 'error');
