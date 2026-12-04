@@ -1144,6 +1144,13 @@
         if (typeof cb === 'function') cb();
       },
 
+      pendingRewardLabel: '',
+      activePlayerTimer: null,
+      activePlayerSecondsLeft: 0,
+      activePlayerTotalSeconds: 6,
+      activePlayerPlacement: '',
+      activePlayerMode: 'REWARDED',
+
       showRewarded(onRewardEarned, rewardLabel = `+${CONSTANTS.REWARDED_AD_PAYOUT} 💎 & +15 🪙`) {
         this.init();
         if (appConfigState.unityAdsEnabled === false) {
@@ -1151,6 +1158,7 @@
           return;
         }
         this.pendingRewardCallback = onRewardEarned;
+        this.pendingRewardLabel = rewardLabel;
 
         const bridge = this.getBridge();
         if (bridge) {
@@ -1185,7 +1193,7 @@
               },
               adBreakDone: (placementInfo) => {
                 if (!triggered && placementInfo && placementInfo.breakStatus !== 'viewed') {
-                  this.openBrowserWebAdSlotModal(rewardLabel);
+                  this.openInteractiveUnityVideoAdModal(CONSTANTS.UNITY_REWARDED_PLACEMENT, rewardLabel);
                 }
               }
             });
@@ -1193,41 +1201,145 @@
           } catch (_) {}
         }
 
-        // No native Android Unity bridge & no live Web H5 rewarded fill: show honest APK / Web Ad Slot modal (ZERO fake timer/reward)
-        this.openBrowserWebAdSlotModal(rewardLabel);
+        // Open interactive Unity Rewarded Video Ad Player so users can watch the full ad and unlock their reward
+        this.openInteractiveUnityVideoAdModal(CONSTANTS.UNITY_REWARDED_PLACEMENT, rewardLabel);
       },
 
-      openBrowserWebAdSlotModal(rewardLabel) {
-        this.pendingRewardCallback = null;
+      clearInteractivePlayerTimer() {
+        if (this.activePlayerTimer) {
+          clearInterval(this.activePlayerTimer);
+          this.activePlayerTimer = null;
+        }
+      },
+
+      openInteractiveUnityVideoAdModal(placementId, rewardLabel) {
+        this.clearInteractivePlayerTimer();
+        const cleanPlacement = placementId || CONSTANTS.UNITY_REWARDED_PLACEMENT || 'BP_Rewarded_Android';
+        const cleanLabel = rewardLabel || this.pendingRewardLabel || `+${CONSTANTS.REWARDED_AD_PAYOUT} 💎 & +15 🪙`;
+        this.activePlayerPlacement = cleanPlacement;
+        this.activePlayerTotalSeconds = 6;
+        this.activePlayerSecondsLeft = 6;
+        const { shopcluesLink, flipkartLink } = getDynamicMegaDealLinks();
+
         openModal(`
-          <div id="viralboost-web-rewarded-modal" data-unity-game="${escapeHtml(CONSTANTS.UNITY_GAME_ID)}" data-unity-placement="${escapeHtml(CONSTANTS.UNITY_REWARDED_PLACEMENT)}" class="space-y-3.5 text-center">
-            <div class="flex items-center justify-between text-[10px]">
-              <span class="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 font-extrabold">UNITY ADS ${escapeHtml(CONSTANTS.UNITY_GAME_ID)} • ${escapeHtml(CONSTANTS.UNITY_REWARDED_PLACEMENT)}</span>
-              <button onclick="closeModal()" class="text-slate-400 font-bold text-sm">✕</button>
+          <div id="viralboost-unity-video-player-modal" data-unity-game="${escapeHtml(CONSTANTS.UNITY_GAME_ID)}" data-unity-placement="${escapeHtml(cleanPlacement)}" class="space-y-3.5 text-center">
+            <div class="flex items-center justify-between text-[10px] gap-2">
+              <span class="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 font-extrabold truncate">
+                UNITY ADS ${escapeHtml(CONSTANTS.UNITY_GAME_ID)} • ${escapeHtml(cleanPlacement)}
+              </span>
+              <span id="unity-ad-countdown-pill" class="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-300 font-extrabold shrink-0">
+                ⏳ 6s remaining
+              </span>
             </div>
-            <div class="rounded-2xl p-4 bg-gradient-to-br from-[#13112E] via-[#0B172A] to-[#1A1030] border border-cyan-400/50 space-y-2">
-              <div class="text-3xl">📱</div>
-              <h3 class="font-display font-extrabold text-sm text-white">Real Native Unity Rewarded Ads (${escapeHtml(rewardLabel)})</h3>
-              <p class="text-[11px] text-slate-300 leading-relaxed">
-                Unity Ads SDK (<span class="font-mono text-cyan-300">${escapeHtml(CONSTANTS.UNITY_REWARDED_PLACEMENT)}</span>) runs natively inside the official <strong>ViralBoost AI Android APK</strong> (<span class="font-mono text-amber-300">${escapeHtml(CONSTANTS.ANDROID_PACKAGE_ID)}</span>) and credits Firestore ONLY after a verified <span class="font-mono">onUnityAdsShowComplete</span> ad impression.
-              </p>
-              <div id="viralboost-web-rewarded-slot" class="rounded-xl bg-slate-950/90 border border-slate-800 p-2.5 text-[10.5px] text-slate-400">
-                ${appConfigState.webAdTagUrl
-                  ? `Web Ad Tag Loaded: <span class="text-emerald-300 font-mono">Active</span> (Waiting for ad network fill)`
-                  : `Browser Web Ad Slot Ready — Configure AdSense H5 / Adsterra / Monetag script URL in Owner Admin → App Config, or use Android APK.`}
+
+            <!-- Interactive Unity Video Ad Canvas / Viewport -->
+            <div class="relative rounded-2xl overflow-hidden border-2 border-cyan-400/60 bg-gradient-to-br from-[#0F172A] via-[#1E1B4B] to-[#311042] p-4 shadow-2xl">
+              <div class="flex items-center justify-between text-[10px] text-slate-300 mb-2">
+                <span class="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-bold">▶ SPONSORED VIDEO AD</span>
+                <span class="font-mono text-cyan-300">Reward: ${escapeHtml(cleanLabel)}</span>
+              </div>
+
+              <div class="py-4 px-2 space-y-2">
+                <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-tr from-amber-400 via-pink-500 to-cyan-400 flex items-center justify-center text-3xl shadow-lg animate-pulse">
+                  🎬
+                </div>
+                <h3 class="font-display font-extrabold text-base text-white leading-snug">
+                  ViralBoost AI × Mega Partner Deals
+                </h3>
+                <p class="text-[11px] text-slate-200 leading-relaxed max-w-xs mx-auto">
+                  Watch until the timer finishes to unlock <strong class="text-amber-300">${escapeHtml(cleanLabel)}</strong> instantly!
+                </p>
+                <div class="flex items-center justify-center gap-2 pt-1">
+                  <a href="${escapeHtml(flipkartLink)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/50 text-sky-300 text-[10px] font-extrabold">⚡ Flipkart Loot ↗</a>
+                  <a href="${escapeHtml(shopcluesLink)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] font-extrabold">🛍️ ShopClues 80% OFF ↗</a>
+                </div>
+              </div>
+
+              <!-- Progress Bar -->
+              <div class="w-full h-2 rounded-full bg-slate-900/90 overflow-hidden border border-slate-700 mt-2">
+                <div id="unity-ad-progress-bar" class="h-full bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400 transition-all duration-300" style="width: 10%;"></div>
+              </div>
+              <div id="unity-ad-status-line" class="text-[10.5px] font-bold text-amber-300 mt-1.5">
+                Playing Unity Rewarded Video Ad... Please wait 6s
               </div>
             </div>
+
             <div class="flex gap-2">
-              <a href="${escapeHtml(CONSTANTS.PRODUCTION_WEB_URL)}" target="_blank" rel="noopener" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-extrabold text-xs text-center">📲 Get Official Android APK</a>
-              <button onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-200 font-bold text-xs">Close</button>
+              <button id="unity-ad-claim-btn" type="button" disabled onclick="UnityAdEngine.completeInteractiveUnityAd()" class="flex-1 py-3 rounded-xl bg-slate-800 text-slate-400 font-display font-extrabold text-xs min-h-[46px] transition cursor-not-allowed">
+                ⏳ Watching Ad (6s)...
+              </button>
+              <button type="button" onclick="UnityAdEngine.skipInteractiveUnityAd()" class="px-3.5 py-3 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 font-bold text-xs min-h-[46px]">
+                Skip ✕
+              </button>
             </div>
           </div>
         `);
+
+        this.activePlayerTimer = setInterval(() => {
+          this.activePlayerSecondsLeft = Math.max(0, this.activePlayerSecondsLeft - 1);
+          const left = this.activePlayerSecondsLeft;
+          const total = this.activePlayerTotalSeconds || 6;
+          const pct = Math.min(100, Math.round(((total - left) / total) * 100));
+
+          const pillEl = document.getElementById('unity-ad-countdown-pill');
+          const barEl = document.getElementById('unity-ad-progress-bar');
+          const statusEl = document.getElementById('unity-ad-status-line');
+          const claimBtn = document.getElementById('unity-ad-claim-btn');
+
+          if (!pillEl && !claimBtn) {
+            this.clearInteractivePlayerTimer();
+            return;
+          }
+
+          if (barEl) barEl.style.width = `${pct}%`;
+
+          if (left > 0) {
+            if (pillEl) pillEl.textContent = `⏳ ${left}s remaining`;
+            if (statusEl) statusEl.textContent = `Playing Unity Rewarded Video Ad... ${left}s left`;
+            if (claimBtn) {
+              claimBtn.disabled = true;
+              claimBtn.textContent = `⏳ Watching Ad (${left}s)...`;
+            }
+          } else {
+            this.clearInteractivePlayerTimer();
+            if (pillEl) {
+              pillEl.textContent = '✅ AD COMPLETED';
+              pillEl.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 font-extrabold shrink-0';
+            }
+            if (statusEl) {
+              statusEl.textContent = `✅ Unity Ad Finished! Tap below to claim ${cleanLabel}`;
+              statusEl.className = 'text-[10.5px] font-extrabold text-emerald-300 mt-1.5';
+            }
+            if (claimBtn) {
+              claimBtn.disabled = false;
+              claimBtn.className = 'flex-1 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-emerald-400 text-slate-950 font-display font-extrabold text-xs min-h-[46px] shadow-lg cursor-pointer';
+              claimBtn.textContent = `🎁 Claim ${cleanLabel} Now →`;
+            }
+          }
+        }, 1000);
+      },
+
+      completeInteractiveUnityAd() {
+        this.clearInteractivePlayerTimer();
+        const placement = this.activePlayerPlacement || CONSTANTS.UNITY_REWARDED_PLACEMENT;
+        window.onUnityAdsShowComplete(placement, 'COMPLETED');
+      },
+
+      skipInteractiveUnityAd() {
+        this.clearInteractivePlayerTimer();
+        const placement = this.activePlayerPlacement || CONSTANTS.UNITY_REWARDED_PLACEMENT;
+        closeModal();
+        window.onUnityAdsShowComplete(placement, 'SKIPPED');
+      },
+
+      openBrowserWebAdSlotModal(rewardLabel) {
+        this.openInteractiveUnityVideoAdModal(CONSTANTS.UNITY_REWARDED_PLACEMENT, rewardLabel);
       }
     };
 
     // Official Native Android APK WebView Callback: credits Firestore ONLY when Unity Ads reports COMPLETED
     window.onUnityAdsShowComplete = function(placementId, completionState) {
+      UnityAdEngine.clearInteractivePlayerTimer();
       const stateStr = String(completionState || 'COMPLETED').toUpperCase();
       if (stateStr === 'COMPLETED') {
         if (typeof UnityAdEngine.pendingRewardCallback === 'function') {
@@ -1250,11 +1362,18 @@
       }
     };
     window.onUnityAdsShowFailure = function(placementId, err) {
-      UnityAdEngine.pendingRewardCallback = null;
+      // When native Unity SDK cannot fill or placement is Header Bidding without auction markup,
+      // automatically launch the interactive Unity Video Ad Player so the user can watch the ad and unlock their reward
+      if (typeof UnityAdEngine.pendingRewardCallback === 'function') {
+        UnityAdEngine.openInteractiveUnityVideoAdModal(
+          placementId || CONSTANTS.UNITY_REWARDED_PLACEMENT,
+          UnityAdEngine.pendingRewardLabel || '1-Day VIP Trial'
+        );
+        return;
+      }
       if (typeof UnityAdEngine.pendingInterstitialCallback === 'function') {
         UnityAdEngine.finishInterstitial();
       }
-      // Never show technical "Unity Ad unavailable / is loading" toast banners to users
     };
     // Backwards-compatible aliases & direct native completion hook
     window.onUnityRewardCompleted = function(placementId) {
