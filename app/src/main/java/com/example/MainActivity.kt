@@ -111,6 +111,10 @@ class MainActivity : ComponentActivity() {
     private var unityBannerEffectivePlacement: String = ""
     private var hasShownAppEntryInterstitial = false
 
+    // Pending native social app handshake platform (triggered on onResume)
+    @Volatile
+    private var pendingSocialHandshakePlatform: String? = null
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private var bannerRetryAttempt = 0
     private var bannerRetryRunnable: Runnable? = null
@@ -701,6 +705,7 @@ class MainActivity : ComponentActivity() {
             addJavascriptInterface(unifiedAdsBridge, "AndroidAds")
             addJavascriptInterface(unifiedAdsBridge, "UnityBridge")
             addJavascriptInterface(unifiedAdsBridge, "AndroidUnityAds")
+            addJavascriptInterface(AndroidSocialBridge(), "AndroidSocial")
             addJavascriptInterface(AndroidGoogleAuthBridge(), "AndroidGoogleAuth")
             addJavascriptInterface(AndroidMediaBridge(), "AndroidMediaBridge")
 
@@ -999,6 +1004,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         webViewRef?.onResume()
+        val pendingPlatform = pendingSocialHandshakePlatform
+        if (!pendingPlatform.isNullOrBlank()) {
+            pendingSocialHandshakePlatform = null
+            mainHandler.postDelayed({
+                dispatchJs(
+                    "if (typeof window.onSocialAppConfirmed === 'function') { " +
+                        "window.onSocialAppConfirmed(${JSONObject.quote(pendingPlatform)}); " +
+                        "}"
+                )
+            }, 250L)
+        }
     }
 
     override fun onPause() {
@@ -1018,6 +1034,175 @@ class MainActivity : ComponentActivity() {
         webViewRef?.destroy()
         webViewRef = null
         super.onDestroy()
+    }
+
+    private fun resolvePackagesForPlatform(platform: String): List<String> {
+        return when (platform.trim().lowercase()) {
+            "instagram" -> listOf("com.instagram.android")
+            "facebook" -> listOf("com.facebook.katana", "com.facebook.lite")
+            "youtube" -> listOf("com.google.android.youtube")
+            "telegram" -> listOf("org.telegram.messenger", "org.telegram.messenger.web")
+            "whatsapp" -> listOf("com.whatsapp", "com.whatsapp.w4b")
+            "golivegram" -> listOf("org.telegram.messenger", "org.telegram.messenger.web")
+            else -> emptyList()
+        }
+    }
+
+    private fun resolveFallbackUrlForPlatform(platform: String): String {
+        return when (platform.trim().lowercase()) {
+            "instagram" -> "https://www.instagram.com/"
+            "facebook" -> "https://www.facebook.com/"
+            "youtube" -> "https://m.youtube.com/"
+            "telegram" -> "https://web.telegram.org/"
+            "whatsapp" -> "https://wa.me/"
+            "golivegram" -> "https://t.me/"
+            else -> "https://jattalboy91-png.github.io/Viralboost-AI-0.2/"
+        }
+    }
+
+    private fun isPackageInstalled(pkg: String): Boolean {
+        return try {
+            packageManager.getPackageInfo(pkg, 0)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Native App / Browser Account Handshake (`AndroidSocial`):
+     * Launches the installed social app directly (or opens its official login/profile page in Browser if not installed),
+     * and triggers `window.onSocialAppConfirmed(platform)` when the user returns to ViralBoost AI (`onResume`).
+     */
+    inner class AndroidSocialBridge {
+        @JavascriptInterface
+        fun connectPlatform(platform: String?) {
+            val cleanPlatform = platform?.trim()?.lowercase().orEmpty()
+            if (cleanPlatform.isBlank()) return
+
+            runOnUiThread {
+                pendingSocialHandshakePlatform = cleanPlatform
+                val candidates = resolvePackagesForPlatform(cleanPlatform)
+                var launched = false
+
+                for (pkg in candidates) {
+                    try {
+                        val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+                        if (launchIntent != null) {
+                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(launchIntent)
+                            launched = true
+                            break
+                        }
+                    } catch (_: Throwable) {
+                    }
+                }
+
+                if (!launched) {
+                    val fallbackUrl = resolveFallbackUrlForPlatform(cleanPlatform)
+                    try {
+                        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(browserIntent)
+                        launched = true
+                    } catch (_: Throwable) {
+                    }
+                }
+
+                if (!launched) {
+                    pendingSocialHandshakePlatform = null
+                    dispatchJs(
+                        "if (typeof window.onSocialAppConfirmed === 'function') { " +
+                            "window.onSocialAppConfirmed(${JSONObject.quote(cleanPlatform)}); " +
+                            "}"
+                    )
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun isPlatformAppInstalled(platform: String?): Boolean {
+            val cleanPlatform = platform?.trim()?.lowercase().orEmpty()
+            return resolvePackagesForPlatform(cleanPlatform).any { isPackageInstalled(it) }
+        }
+
+        @JavascriptInterface
+        fun shareToPlatform(
+            platform: String?,
+            dataUrl: String?,
+            fileName: String?,
+            mimeType: String?,
+            title: String?,
+            caption: String?
+        ) {
+            val cleanPlatform = platform?.trim()?.lowercase().orEmpty()
+            val raw = dataUrl?.trim().orEmpty()
+            val safeName = fileName?.replace(Regex("[^a-zA-Z0-9._-]"), "_")?.ifBlank { "viralboost-reel.mp4" } ?: "viralboost-reel.mp4"
+            val safeMime = mimeType?.ifBlank { "video/mp4" } ?: "video/mp4"
+            val safeCaption = caption.orEmpty()
+            val safeTitle = title?.ifBlank { "ViralBoost AI Video" } ?: "ViralBoost AI Video"
+
+            var contentUri: Uri? = null
+            if (raw.isNotBlank()) {
+                try {
+                    val base64Body = raw.substringAfter("base64,", raw)
+                    val bytes = Base64.decode(base64Body, Base64.DEFAULT)
+                    if (bytes.isNotEmpty()) {
+                        val shareDir = File(cacheDir, "shared_videos").apply { if (!exists()) mkdirs() }
+                        val outFile = File(shareDir, safeName)
+                        FileOutputStream(outFile).use { out ->
+                            out.write(bytes)
+                            out.flush()
+                        }
+                        contentUri = FileProvider.getUriForFile(
+                            this@MainActivity,
+                            "${packageName}.fileprovider",
+                            outFile
+                        )
+                    }
+                } catch (_: Throwable) {
+                    contentUri = null
+                }
+            }
+
+            runOnUiThread {
+                fun buildShareIntent(targetPkg: String?): Intent {
+                    return Intent(Intent.ACTION_SEND).apply {
+                        if (contentUri != null) {
+                            type = safeMime
+                            putExtra(Intent.EXTRA_STREAM, contentUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } else {
+                            type = "text/plain"
+                        }
+                        putExtra(Intent.EXTRA_SUBJECT, safeTitle)
+                        putExtra(Intent.EXTRA_TEXT, safeCaption)
+                        if (!targetPkg.isNullOrBlank()) {
+                            setPackage(targetPkg)
+                        }
+                    }
+                }
+
+                val packages = resolvePackagesForPlatform(cleanPlatform)
+                var dispatched = false
+                for (pkg in packages) {
+                    try {
+                        startActivity(buildShareIntent(pkg))
+                        dispatched = true
+                        break
+                    } catch (_: Throwable) {
+                    }
+                }
+
+                if (!dispatched) {
+                    try {
+                        startActivity(Intent.createChooser(buildShareIntent(null), "Broadcast Video & Deals"))
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }
     }
 
     private fun syncUnityConfigFromJs(
